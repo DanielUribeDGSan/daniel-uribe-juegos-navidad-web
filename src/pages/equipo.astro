@@ -1,17 +1,17 @@
 ---
-import PlayControls from '../components/PlayControls';
+import TeamPhone from '../components/equipo/TeamPhone';
 import '../styles/global.css';
 ---
 
-<html lang="en">
+<html lang="es">
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Voodoo Rush - Play</title>
+		<meta name="theme-color" content="#111219" />
+		<title>Juegos de Navidad - Celular del equipo</title>
 	</head>
-	<body>
-		<PlayControls client:load />
+	<body class="bg-[#111219] text-white overscroll-none">
+		<TeamPhone client:only="react" />
 	</body>
 </html>

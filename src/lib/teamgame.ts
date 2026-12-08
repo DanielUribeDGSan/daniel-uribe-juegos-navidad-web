@@ -1,0 +1,124 @@
+// Protocolo compartido entre la app (pantalla principal) y la web (un celular por equipo).
+// IMPORTANTE: copia de
+//   daniel-uribe-juegos-navidad-app/src/teamgame/protocol.ts
+// Si cambias algo allá, cópialo aquí también.
+
+export type GameKind = 'preguntas' | 'mimica' | 'dibujo';
+
+export type Phase =
+  | 'lobby'      // esperando que los equipos escaneen su QR
+  | 'prep'       // "le toca al equipo X", cuenta regresiva
+  | 'turn'       // pregunta / palabra en juego
+  | 'feedback'   // (preguntas) mostrando si fue correcta
+  | 'switch'     // cambio de jugador: pasar el celular
+  | 'round_end'  // terminó la ronda (todos los equipos jugaron)
+  | 'finished';  // terminó el juego
+
+export interface TeamState {
+  id: number;            // 1..4
+  name: string;
+  members: string[];
+  joined: boolean;       // el celular del equipo ya registró integrantes
+  connected: boolean;    // el celular está mandando señal
+  nextMember: number;    // índice del integrante en turno (rota)
+  score: number;         // preguntas: puntos
+  timeSec: number;       // mímica/dibujo: tiempo acumulado (menos es mejor)
+  correct: number;       // aciertos
+}
+
+export interface QuestionView {
+  text: string;
+  options: string[];
+}
+
+export type ResultKind = 'answer' | 'timeout' | 'correct' | 'pass' | 'skip';
+
+export interface ResultView {
+  kind: ResultKind;
+  correct: boolean;
+  chosen: number | null;     // preguntas: opción elegida
+  correctIdx: number | null; // preguntas: opción correcta
+  points: number;            // preguntas: puntos ganados
+  penalty: number;           // mímica/dibujo: segundos de castigo
+  reveal: string;            // palabra o respuesta correcta
+}
+
+/** Estado que la pantalla principal manda a los celulares cada segundo. */
+export interface PublicState {
+  game: GameKind;
+  sessionId: string;
+  seq: number;          // cambia en cada transición de fase
+  phase: Phase;
+  numTeams: number;
+  totalRounds: number;
+  itemsPerTurn: number;
+  round: number;
+  activeTeam: number;    // equipo que juega (0 si nadie)
+  validatorTeam: number; // equipo que valida (0 si no aplica)
+  itemInTurn: number;    // cuántas preguntas/palabras lleva el equipo en este turno
+  itemCounter: number;   // contador global de preguntas/palabras
+  countdown: number;     // segundos restantes de la fase actual
+  turnElapsed: number;   // mímica/dibujo: segundos del turno actual
+  teams: TeamState[];
+  question: QuestionView | null;
+  word: string | null;
+  result: ResultView | null;
+  category: string | null;
+}
+
+export const EV = {
+  STATE: 'state',
+  HELLO: 'hello',
+  JOIN: 'join',
+  ACTION: 'action',
+  DRAW: 'draw',
+  STROKES: 'replace_state',
+  CLEAR: 'clear',
+} as const;
+
+export interface HelloPayload { teamId: number }
+export interface JoinPayload { teamId: number; name: string; members: string[] }
+
+export type ActionType = 'answer' | 'correct' | 'pass' | 'ready';
+export interface ActionPayload {
+  teamId: number;
+  type: ActionType;
+  seq: number;       // seq del estado que vio el celular (evita acciones duplicadas)
+  option?: number;   // preguntas: 0..3
+}
+
+export const MAX_TEAMS = 4;
+
+export const channelName = (game: GameKind, sessionId: string) => `tg_${game}_${sessionId}`;
+
+/** Equipo que valida: el anterior en la rotación (juega 1 → valida 3, juega 2 → valida 1, ...). */
+export const validatorFor = (activeTeam: number, numTeams: number) =>
+  numTeams < 2 ? 0 : ((activeTeam - 2 + numTeams) % numTeams) + 1;
+
+export const memberName = (team: TeamState | undefined, offset = 0): string => {
+  if (!team) return '';
+  const n = team.members.length;
+  if (n === 0) return `Jugador ${((team.nextMember + offset) % 4) + 1}`;
+  return team.members[(team.nextMember + offset) % n];
+};
+
+export const TEAM_COLORS: Record<number, { text: string; bg: string; border: string; hex: string }> = {
+  1: { text: 'text-red-400', bg: 'bg-red-500', border: 'border-red-500', hex: '#ef4444' },
+  2: { text: 'text-green-400', bg: 'bg-green-500', border: 'border-green-500', hex: '#22c55e' },
+  3: { text: 'text-sky-400', bg: 'bg-sky-500', border: 'border-sky-500', hex: '#0ea5e9' },
+  4: { text: 'text-yellow-300', bg: 'bg-yellow-500', border: 'border-yellow-500', hex: '#eab308' },
+};
+
+export const formatTime = (sec: number) =>
+  `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`;
+
+/** Ranking: preguntas por puntos (desc), mímica/dibujo por tiempo (asc). */
+export const rankTeams = (s: PublicState): TeamState[] => {
+  const teams = s.teams.slice(0, s.numTeams);
+  if (s.game === 'preguntas') return [...teams].sort((a, b) => b.score - a.score);
+  // Mímica/dibujo: los equipos que aún no juegan van al final (su tiempo todavía es 0:00)
+  const played = (t: TeamState) => t.timeSec > 0 || t.correct > 0;
+  return [...teams].sort((a, b) =>
+    Number(played(b)) - Number(played(a)) || a.timeSec - b.timeSec || b.correct - a.correct,
+  );
+};

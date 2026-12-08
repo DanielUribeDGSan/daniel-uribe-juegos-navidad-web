@@ -1,17 +1,20 @@
 ---
-import JoinForm from '../components/JoinForm';
 import '../styles/global.css';
 ---
+<!-- Ícono: lucide "smartphone" -->
 
-<html lang="en">
+<html lang="es">
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Voodoo Rush - Join Game</title>
+		<title>Juegos de Navidad</title>
 	</head>
-	<body>
-		<JoinForm client:load />
+	<body class="bg-[#111219] text-white">
+		<main class="min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center">
+			<svg class="w-20 h-20 text-orange-500 mb-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+			<h1 class="text-3xl font-black uppercase mb-2">Juegos de Navidad</h1>
+			<p class="text-gray-300 font-bold">Escanea el QR de tu equipo en la pantalla principal para unirte.</p>
+		</main>
 	</body>
 </html>
