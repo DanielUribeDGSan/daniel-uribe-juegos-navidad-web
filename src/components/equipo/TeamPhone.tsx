@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import { EV, TEAM_COLORS, channelName, formatTime, memberName, rankTeams } from '../../lib/teamgame';
+import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, scoreLabel } from '../../lib/teamgame';
 import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
-import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus } from 'react-icons/fa';
+import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus, FaBackspace } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
-const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo' };
-const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: 'bg-cat-purple', dibujo: 'bg-cat-blue' };
+const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo', precio: 'Atínale al precio', subasta: 'Subasta de almacenes' };
+const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: 'bg-cat-purple', dibujo: 'bg-cat-blue', precio: 'bg-cat-amber', subasta: 'bg-cat-cocoa' };
 
 interface Registration { name: string; members: string[] }
 
@@ -133,7 +133,7 @@ export default function TeamPhone() {
   }, [phaseKey]);
 
   /** Manda una acción y la reintenta hasta que la pantalla principal la procese. */
-  const act = useCallback((type: ActionType, extra: { option?: number } = {}) => {
+  const act = useCallback((type: ActionType, extra: { option?: number; guess?: number; amount?: number } = {}) => {
     const s = stateRef.current;
     if (!s || !params) return;
     const seq = s.seq;
@@ -219,7 +219,9 @@ export default function TeamPhone() {
 
   let body: React.ReactNode = null;
 
-  switch (s.phase) {
+  if (s.game === 'subasta' && s.auction && (s.phase === 'prep' || s.phase === 'turn' || s.phase === 'feedback')) {
+    body = <AuctionPad s={s} teamId={params.teamId} locked={already} countdown={cd()} onBid={amount => act('bid', { amount })} />;
+  } else switch (s.phase) {
     case 'lobby':
       body = (
         <Screen>
@@ -247,9 +249,10 @@ export default function TeamPhone() {
       body = isActive ? (
         <Screen>
           <Img3D name="bell" float className="w-24 h-24 mb-3" />
-          <Kicker>Ronda {s.round} de {s.totalRounds}</Kicker>
+          <Kicker>Ronda {s.round} de {s.totalRounds}{s.category ? ` · ${s.category}` : ''}</Kicker>
           <h2 className="font-display font-bold text-4xl text-gold mb-3">¡Les toca!</h2>
-          <p className="text-xl font-semibold mb-6">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
+          <p className="text-xl font-semibold mb-1">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
+          <p className="text-muted font-semibold mb-6">Cada quien juega {s.perPlayer} seguidas y luego pasa el celular.</p>
           {cd(true)}
           <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">¡Listos!</button>
         </Screen>
@@ -280,12 +283,25 @@ export default function TeamPhone() {
             {cd()}
           </Screen>
         );
+      } else if (s.game === 'precio') {
+        body = isActive ? (
+          <PricePad key={s.seq} s={s} who={memberName(me)} whoClass={color.text} locked={already} countdown={cd()}
+            onSend={g => act('guess', { guess: g })} />
+        ) : (
+          <Screen>
+            <Img3D name="moneybag" float className="w-28 h-28 mb-4" />
+            <h2 className="font-display font-bold text-2xl mb-2">{otherTeamName} está adivinando</h2>
+            <p className="text-muted font-semibold mb-1">{s.price?.name} · {s.price?.unit}</p>
+            <p className="text-muted font-semibold mb-6">¿Ustedes cuánto dirían? Miren la foto en la pantalla.</p>
+            {cd()}
+          </Screen>
+        );
       } else if (isActive) {
         body = s.game === 'dibujo' ? (
           <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-3 gap-3">
             <div className={`tile ${tile} flex items-center justify-between gap-3 p-4 text-white`}>
               <div className="text-left min-w-0">
-                <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)}):</p>
+                <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)} · {s.playerItem + 1} de {s.perPlayer}):</p>
                 <p className="font-display font-bold text-3xl leading-tight break-words">{s.word}</p>
               </div>
               <span className={`font-mono font-bold text-3xl tabular-nums ${s.countdown <= 10 ? 'animate-pulse' : ''}`}>{s.countdown}s</span>
@@ -295,7 +311,7 @@ export default function TeamPhone() {
           </div>
         ) : (
           <Screen>
-            <Kicker>{memberName(me)}, haz la mímica de:</Kicker>
+            <Kicker>{memberName(me)}, haz la mímica de ({s.playerItem + 1} de {s.perPlayer}):</Kicker>
             <WordCard word={s.word} tile={tile} />
             <p className="text-sm text-muted font-semibold mb-4">Sin hablar. Tu equipo adivina y el otro equipo valida.</p>
             {cd()}
@@ -333,6 +349,19 @@ export default function TeamPhone() {
 
     case 'feedback': {
       const r = s.result;
+      if (s.game === 'precio') {
+        body = (
+          <Screen>
+            <Img3D name="moneybag" float className="w-24 h-24 mb-3" />
+            <p className="text-muted font-semibold">{s.price?.name} · {s.price?.unit}</p>
+            <p className="text-sm text-muted font-semibold mt-4">Precio aproximado</p>
+            <p className="font-mono font-bold text-5xl text-gold mb-4">{r?.actual != null ? formatMoney(r.actual) : '—'}</p>
+            <p className="text-lg font-semibold">{isActive ? 'Dijeron' : `${otherTeamName} dijo`}: <b className="font-mono">{r?.guess != null ? formatMoney(r.guess) : 'nada'}</b></p>
+            <p className={`font-display font-bold text-3xl mt-3 ${r?.correct ? 'text-ok' : r && r.points > 0 ? 'text-gold' : 'text-bad'}`}>+{r?.points ?? 0} pts</p>
+          </Screen>
+        );
+        break;
+      }
       body = (
         <Screen>
           <div className={`w-28 h-28 rounded-full flex items-center justify-center text-6xl mb-5 ${r?.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
@@ -354,7 +383,7 @@ export default function TeamPhone() {
         <Screen>
           {s.result && (
             <span className={`px-4 py-1.5 rounded-full font-display font-semibold text-lg mb-5 ${s.result.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
-              {s.result.correct ? '¡Correcto!' : s.result.kind === 'pass' ? 'Pasaron' : '¡Tiempo!'}
+              {s.game === 'precio' ? `+${s.result.points} pts` : s.result.correct ? '¡Correcto!' : s.result.kind === 'pass' ? 'Pasaron' : s.result.kind === 'timeout' ? '¡Tiempo!' : 'Incorrecto'}
               {s.result.penalty > 0 && ` +${s.result.penalty}s`}
             </span>
           )}
@@ -399,7 +428,7 @@ export default function TeamPhone() {
               <div key={t.id} className={`flex items-center gap-3 p-3 rounded-lg bg-surface ${t.id === params.teamId ? 'ring-2 ring-accent' : ''}`}>
                 <span className={`w-9 h-9 rounded-md ${TEAM_COLORS[t.id].bg} flex items-center justify-center font-display font-bold text-white`}>{i + 1}</span>
                 <span className="flex-1 text-left font-semibold truncate">{t.name}</span>
-                <span className="font-mono font-bold tabular-nums">{s.game === 'preguntas' ? `${t.score} pts` : formatTime(t.timeSec)}</span>
+                <span className="font-mono font-bold tabular-nums">{scoreLabel(s.game, t)}</span>
               </div>
             ))}
           </div>
@@ -462,6 +491,163 @@ function QuestionPad({ s, who, whoClass, chosen, locked, countdown, onPick }: {
         })}
       </div>
       {locked && <p className="text-center font-semibold text-muted animate-pulse">Respuesta enviada…</p>}
+    </div>
+  );
+}
+
+/* ---------- Subasta de almacenes ---------- */
+
+const FIRST_BIDS = [500, 1000, 2000, 5000];
+const RAISES = [100, 500, 1000, 5000];
+
+function AuctionPad({ s, teamId, locked, countdown, onBid }: {
+  s: PublicState; teamId: number; locked: boolean; countdown: React.ReactNode; onBid: (amount: number) => void;
+}) {
+  const a = s.auction!;
+  const me = s.teams.find(t => t.id === teamId);
+  const cash = me?.cash ?? 0;
+  const color = TEAM_COLORS[teamId];
+  const leading = a.highTeam === teamId;
+  const leader = s.teams.find(t => t.id === a.highTeam);
+  const options = a.highTeam ? RAISES.map(r => a.highBid + r) : FIRST_BIDS.map(b => Math.max(b, a.openingBid));
+  const minNext = a.highTeam ? a.highBid + 100 : a.openingBid;
+  const r = s.result;
+
+  if (s.phase === 'feedback') {
+    const won = a.highTeam === teamId;
+    return (
+      <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
+        <div className="tile bg-cat-cocoa p-5 text-white text-center">
+          <p className="text-sm font-semibold opacity-90">{a.unit}</p>
+          <p className="text-xs font-semibold opacity-90 mt-2">Valor total</p>
+          <p className="font-mono font-bold text-5xl">{formatMoney(a.total ?? 0)}</p>
+        </div>
+        <div className="bg-surface rounded-xl p-2">
+          {(a.items ?? []).map((it, i) => (
+            <div key={i} className="flex items-center gap-3 p-2 text-left">
+              <Img3D name="package" className="w-9 h-9 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold truncate">{it.name}</p>
+                <p className="text-xs text-muted truncate">{it.note}</p>
+              </div>
+              <span className={`font-mono font-bold ${(it.value ?? 0) >= 3000 ? 'text-gold' : ''}`}>{formatMoney(it.value ?? 0)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="bg-surface rounded-xl p-4 text-center">
+          {r?.guess != null ? (
+            won ? (
+              <p className={`font-display font-bold text-2xl ${r.points >= 0 ? 'text-ok' : 'text-bad'}`}>
+                {r.points >= 0 ? `¡Ganaron ${formatMoney(r.points)}!` : `Perdieron ${formatMoney(-r.points)}`}
+              </p>
+            ) : (
+              <p className="font-semibold">Lo compró <b className={TEAM_COLORS[a.highTeam]?.text}>{leader?.name}</b> por {formatMoney(r.guess)}</p>
+            )
+          ) : <p className="font-semibold">Nadie lo compró.</p>}
+          <p className="text-muted font-semibold mt-2">Les quedan {formatMoney(cash)} para pujar</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
+      <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
+        <div className="flex-1 min-w-0 text-left">
+          <p className="text-sm text-muted font-semibold">Almacén {s.round} de {s.totalRounds}</p>
+          <p className="font-display font-semibold text-xl leading-snug">{a.unit}</p>
+          <p className="text-xs text-muted font-semibold">{a.hint}</p>
+        </div>
+        {countdown}
+      </div>
+
+      <div className="bg-surface rounded-xl p-3 text-left">
+        <p className="text-xs text-muted font-semibold mb-1">Se alcanza a ver (mírenlo en la pantalla):</p>
+        <p className="font-semibold">{a.visible.map(v => v.name).join(' · ')}</p>
+        <p className="text-sm text-accent-soft font-semibold mt-1">+ {a.hidden} cajas cerradas</p>
+      </div>
+
+      {s.phase === 'prep' ? (
+        <div className={`tile ${color.bg} p-5 text-white text-center`}>
+          <p className="font-display font-bold text-2xl">¡Se abre el almacén!</p>
+          <p className="font-semibold opacity-90">La subasta empieza en unos segundos.</p>
+          <p className="text-sm font-semibold opacity-90 mt-2">Tienen {formatMoney(cash)}</p>
+        </div>
+      ) : (
+        <>
+          <div className={`tile ${leading ? 'bg-ok/90' : 'bg-cat-cocoa'} p-4 text-white text-center`}>
+            <p className="text-xs font-semibold opacity-90">{a.highTeam ? 'Puja más alta' : 'Precio de salida'}</p>
+            <p key={a.highBid} className="font-mono font-bold text-5xl bid-flash">{formatMoney(a.highTeam ? a.highBid : a.openingBid)}</p>
+            <p className="font-semibold">{leading ? '¡Van ganando ustedes!' : leader ? `Va ganando ${leader.name}` : 'Nadie ha pujado'}</p>
+          </div>
+          <p className="text-center font-semibold">Su dinero: <span className="font-mono font-bold text-gold">{formatMoney(cash)}</span></p>
+          <div className="grid grid-cols-2 gap-2 flex-1">
+            {options.map(v => (
+              <button key={v} onClick={() => onBid(v)} disabled={locked || leading || v > cash}
+                className="bg-surface-high rounded-lg py-4 flex flex-col items-center justify-center active:scale-95 transition-transform disabled:opacity-35">
+                <span className="text-xs text-muted font-semibold">{a.highTeam ? `+${formatMoney(v - a.highBid)}` : 'Pujar'}</span>
+                <span className="font-mono font-bold text-2xl">{formatMoney(v)}</span>
+              </button>
+            ))}
+          </div>
+          {cash >= minNext && cash > options[options.length - 1] && (
+            <button onClick={() => onBid(cash)} disabled={locked || leading} className="btn btn-primary w-full !py-3">
+              ¡Todo nuestro dinero! {formatMoney(cash)}
+            </button>
+          )}
+          {cash < minNext && !leading && <p className="text-center text-bad font-semibold">Ya no les alcanza para subir la puja.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Atínale al precio: teclado numérico ---------- */
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
+
+function PricePad({ s, who, whoClass, locked, countdown, onSend }: {
+  s: PublicState; who: string; whoClass: string; locked: boolean; countdown: React.ReactNode; onSend: (g: number) => void;
+}) {
+  const [digits, setDigits] = useState('');
+  const press = (k: string) => {
+    if (locked) return;
+    setDigits(d => {
+      if (k === 'back') return d.slice(0, -1);
+      if (k === '.') return d.includes('.') || !d ? d : d + '.';
+      if (d.includes('.') && d.split('.')[1].length >= 2) return d;
+      if (d.replace('.', '').length >= 8) return d;
+      return d === '0' ? k : d + k;
+    });
+  };
+  const value = Number(digits);
+  const [int, dec] = digits.split('.');
+  const shown = digits ? `$${Number(int).toLocaleString('es-MX')}${dec !== undefined ? '.' + dec : ''}` : '$0';
+  return (
+    <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
+      <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
+        <div className="flex-1 min-w-0 text-left">
+          <p className="text-sm text-muted font-semibold">Adivina <b className={`font-display text-base ${whoClass}`}>{who}</b> · {s.playerItem + 1} de {s.perPlayer}</p>
+          <p className="font-display font-semibold text-xl leading-snug mt-1">{s.price?.name}</p>
+          <p className="text-sm font-semibold text-accent-soft">{s.price?.unit}</p>
+        </div>
+        {countdown}
+      </div>
+      <div className="tile bg-cat-amber p-5 text-white text-center">
+        <p className="text-xs font-semibold opacity-90">¿Cuánto cuesta en pesos?</p>
+        <p className="font-mono font-bold text-5xl tabular-nums break-all">{shown}</p>
+      </div>
+      <div className="grid grid-cols-3 gap-2 flex-1">
+        {KEYS.map(k => (
+          <button key={k} type="button" onClick={() => press(k)} disabled={locked} aria-label={k === 'back' ? 'Borrar' : k}
+            className="bg-surface-high rounded-lg font-mono font-bold text-3xl py-3 flex items-center justify-center active:scale-95 active:bg-surface-highest transition-transform disabled:opacity-40">
+            {k === 'back' ? <FaBackspace /> : k}
+          </button>
+        ))}
+      </div>
+      <button onClick={() => onSend(value)} disabled={locked || !digits || !(value > 0)} className="btn btn-ok w-full text-2xl !py-4">
+        {locked ? 'Enviado…' : 'Enviar precio'}
+      </button>
     </div>
   );
 }

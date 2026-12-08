@@ -3,13 +3,13 @@
 //   daniel-uribe-juegos-navidad-app/src/teamgame/protocol.ts
 // Si cambias algo allá, cópialo aquí también.
 
-export type GameKind = 'preguntas' | 'mimica' | 'dibujo';
+export type GameKind = 'preguntas' | 'mimica' | 'dibujo' | 'precio' | 'subasta';
 
 export type Phase =
   | 'lobby'      // esperando que los equipos escaneen su QR
   | 'prep'       // "le toca al equipo X", cuenta regresiva
-  | 'turn'       // pregunta / palabra en juego
-  | 'feedback'   // (preguntas) mostrando si fue correcta
+  | 'turn'       // pregunta / palabra / producto en juego
+  | 'feedback'   // (preguntas/precio) mostrando el resultado
   | 'switch'     // cambio de jugador: pasar el celular
   | 'round_end'  // terminó la ronda (todos los equipos jugaron)
   | 'finished';  // terminó el juego
@@ -21,9 +21,10 @@ export interface TeamState {
   joined: boolean;       // el celular del equipo ya registró integrantes
   connected: boolean;    // el celular está mandando señal
   nextMember: number;    // índice del integrante en turno (rota)
-  score: number;         // preguntas: puntos
+  score: number;         // preguntas/precio: puntos
   timeSec: number;       // mímica/dibujo: tiempo acumulado (menos es mejor)
   correct: number;       // aciertos
+  cash: number;          // subasta: dinero que les queda para pujar
 }
 
 export interface QuestionView {
@@ -31,16 +32,44 @@ export interface QuestionView {
   options: string[];
 }
 
-export type ResultKind = 'answer' | 'timeout' | 'correct' | 'pass' | 'skip';
+/** Atínale al precio: producto en juego (la foto solo sale en la pantalla principal). */
+export interface PriceView {
+  name: string;
+  unit: string;
+}
+
+/** Subasta: artículo de un almacén. `value` es null hasta que se revela. */
+export interface AuctionItemView {
+  name: string;
+  note: string;          // detalle que se descubre al revelar ("no prende", "de colección")
+  value: number | null;
+}
+
+export interface AuctionView {
+  unit: string;                 // nombre del almacén
+  hint: string;                 // pista
+  visible: AuctionItemView[];   // lo que se alcanza a ver
+  hidden: number;               // cajas cerradas
+  items: AuctionItemView[] | null; // todo el contenido (solo al revelar)
+  total: number | null;         // valor total (solo al revelar)
+  openingBid: number;
+  highBid: number;
+  highTeam: number;             // 0 = nadie ha pujado
+  bids: { team: number; amount: number }[]; // últimas pujas, la más reciente primero
+}
+
+export type ResultKind = 'answer' | 'timeout' | 'correct' | 'pass' | 'skip' | 'guess';
 
 export interface ResultView {
   kind: ResultKind;
   correct: boolean;
   chosen: number | null;     // preguntas: opción elegida
   correctIdx: number | null; // preguntas: opción correcta
-  points: number;            // preguntas: puntos ganados
+  points: number;            // preguntas/precio: puntos ganados
   penalty: number;           // mímica/dibujo: segundos de castigo
   reveal: string;            // palabra o respuesta correcta
+  guess: number | null;      // precio: lo que dijo el equipo
+  actual: number | null;     // precio: precio real
 }
 
 /** Estado que la pantalla principal manda a los celulares cada segundo. */
@@ -51,19 +80,24 @@ export interface PublicState {
   phase: Phase;
   numTeams: number;
   totalRounds: number;
-  itemsPerTurn: number;
+  itemsPerTurn: number;  // total del turno del equipo (integrantes × perPlayer)
+  perPlayer: number;     // preguntas/palabras que le tocan a cada integrante
+  playerItem: number;    // cuántas lleva el integrante en turno
+  roundCategories: string[]; // categoría de cada ronda
   round: number;
   activeTeam: number;    // equipo que juega (0 si nadie)
   validatorTeam: number; // equipo que valida (0 si no aplica)
-  itemInTurn: number;    // cuántas preguntas/palabras lleva el equipo en este turno
+  itemInTurn: number;    // cuántas lleva el equipo en este turno
   itemCounter: number;   // contador global de preguntas/palabras
   countdown: number;     // segundos restantes de la fase actual
   turnElapsed: number;   // mímica/dibujo: segundos del turno actual
   teams: TeamState[];
   question: QuestionView | null;
   word: string | null;
+  price: PriceView | null;
+  auction: AuctionView | null;
   result: ResultView | null;
-  category: string | null;
+  category: string | null; // categoría de la ronda actual
 }
 
 export const EV = {
@@ -79,12 +113,14 @@ export const EV = {
 export interface HelloPayload { teamId: number }
 export interface JoinPayload { teamId: number; name: string; members: string[] }
 
-export type ActionType = 'answer' | 'correct' | 'pass' | 'ready';
+export type ActionType = 'answer' | 'correct' | 'pass' | 'ready' | 'guess' | 'bid';
 export interface ActionPayload {
   teamId: number;
   type: ActionType;
   seq: number;       // seq del estado que vio el celular (evita acciones duplicadas)
   option?: number;   // preguntas: 0..3
+  guess?: number;    // precio: pesos
+  amount?: number;   // subasta: nueva puja total en pesos
 }
 
 export const MAX_TEAMS = 4;
@@ -94,6 +130,9 @@ export const channelName = (game: GameKind, sessionId: string) => `tg_${game}_${
 /** Equipo que valida: el anterior en la rotación (juega 1 → valida 3, juega 2 → valida 1, ...). */
 export const validatorFor = (activeTeam: number, numTeams: number) =>
   numTeams < 2 ? 0 : ((activeTeam - 2 + numTeams) % numTeams) + 1;
+
+/** Integrantes del equipo (si no anotaron nombres, cuenta como 4). */
+export const memberCount = (team: TeamState | undefined) => Math.max(1, team?.members.length || 4);
 
 export const memberName = (team: TeamState | undefined, offset = 0): string => {
   if (!team) return '';
@@ -109,16 +148,39 @@ export const TEAM_COLORS: Record<number, { text: string; bg: string; border: str
   4: { text: 'text-team4-soft', bg: 'bg-team4', border: 'border-team4', ring: 'ring-team4', hex: '#2F6FC4' },
 };
 
+/** Juegos que se ganan por puntos o dinero (los demás por tiempo). */
+export const isScored = (g: GameKind) => g === 'preguntas' || g === 'precio' || g === 'subasta';
+
+/** Subasta: dinero que les queda + valor de lo que ganaron. */
+export const teamWorth = (t: TeamState) => (t.cash || 0) + t.score;
+
+/** Marcador de un equipo como texto. */
+export const scoreLabel = (game: GameKind, t: TeamState) =>
+  game === 'subasta' ? formatMoney(teamWorth(t)) : isScored(game) ? `${t.score} pts` : formatTime(t.timeSec);
+
+export const formatMoney = (n: number) =>
+  `$${n.toLocaleString('es-MX', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
 export const formatTime = (sec: number) =>
   `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`;
 
-/** Ranking: preguntas por puntos (desc), mímica/dibujo por tiempo (asc). */
+/** Ranking: preguntas/precio por puntos (desc), mímica/dibujo por tiempo (asc). */
 export const rankTeams = (s: PublicState): TeamState[] => {
   const teams = s.teams.slice(0, s.numTeams);
-  if (s.game === 'preguntas') return [...teams].sort((a, b) => b.score - a.score);
+  if (s.game === 'subasta') return [...teams].sort((a, b) => teamWorth(b) - teamWorth(a));
+  if (isScored(s.game)) return [...teams].sort((a, b) => b.score - a.score);
   // Mímica/dibujo: los equipos que aún no juegan van al final (su tiempo todavía es 0:00)
   const played = (t: TeamState) => t.timeSec > 0 || t.correct > 0;
   return [...teams].sort((a, b) =>
     Number(played(b)) - Number(played(a)) || a.timeSec - b.timeSec || b.correct - a.correct,
   );
+};
+
+/** Puntos de Atínale al precio: 1000 si queda a 5% o menos, baja mientras más lejos. */
+export const pricePoints = (guess: number, actual: number) => {
+  if (!(actual > 0) || !(guess >= 0)) return 0;
+  const err = Math.abs(guess - actual) / actual;
+  if (err <= 0.05) return 1000;
+  if (err >= 1) return 0;
+  return Math.round(1000 * (1 - err) ** 2);
 };

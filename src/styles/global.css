@@ -23,6 +23,7 @@
   --color-cat-purple: #1F8452;
   --color-cat-blue: #9B2347;
   --color-cat-amber: #C88A1C;
+  --color-cat-cocoa: #8A5530;
 
   /* Equipos: color de fondo y versión clara para texto */
   --color-team1: #C8302F;
@@ -152,3 +153,8 @@
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-surface-highest); border-radius: 10px; }
+
+/* Subasta: la puja nueva "brinca" */
+.bid-flash { animation: bid-flash .6s ease-out; }
+@keyframes bid-flash { from { transform: scale(1.15); color: #F6C453; } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bid-flash { animation: none; } }
