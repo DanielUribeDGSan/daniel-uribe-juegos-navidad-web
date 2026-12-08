@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { EV, TEAM_COLORS, channelName, formatTime, memberName, rankTeams } from '../../lib/teamgame';
 import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
-import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaMobileAlt, FaTrophy, FaUserSecret, FaWifi, FaTimes, FaPlus } from 'react-icons/fa';
+import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
 const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo' };
@@ -24,11 +24,11 @@ const readParams = () => {
 };
 
 const Screen = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
-  <div className={`min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center ${className}`}>{children}</div>
+  <div className={`relative z-10 min-h-[100dvh] flex flex-col items-center justify-center p-6 pt-20 text-center ${className}`}>{children}</div>
 );
 
 /** Anillo de cuenta regresiva (mismo estilo que la pantalla principal). */
-const Countdown = ({ value, big = false, stroke = '#B94BFF' }: { value: number; big?: boolean; stroke?: string }) => {
+const Countdown = ({ value, big = false, stroke = '#F6C453' }: { value: number; big?: boolean; stroke?: string }) => {
   // El máximo es el primer valor de la fase (se reinicia con `key`).
   const maxRef = useRef(value);
   if (value > maxRef.current) maxRef.current = value;
@@ -40,7 +40,7 @@ const Countdown = ({ value, big = false, stroke = '#B94BFF' }: { value: number; 
   return (
     <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r={r} stroke="#282A68" strokeWidth="7" fill="none" />
+        <circle cx="50" cy="50" r={r} stroke="rgba(255,255,255,0.14)" strokeWidth="7" fill="none" />
         <circle cx="50" cy="50" r={r} stroke={value <= 5 ? '#FF7A6B' : stroke} strokeWidth="7" strokeLinecap="round" fill="none"
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset 900ms linear' }} />
       </svg>
@@ -48,6 +48,11 @@ const Countdown = ({ value, big = false, stroke = '#B94BFF' }: { value: number; 
     </div>
   );
 };
+
+/** Imagen 3D navideña (public/3d). */
+const Img3D = ({ name, className = '', float = false }: { name: string; className?: string; float?: boolean }) => (
+  <img src={`/3d/${name}.png`} alt="" aria-hidden="true" draggable={false} className={`img-3d object-contain ${float ? 'float' : ''} ${className}`} />
+);
 
 /** Tarjeta grande con la palabra secreta. */
 const WordCard = ({ word, tile }: { word: string | null; tile: string }) => (
@@ -192,7 +197,7 @@ export default function TeamPhone() {
     return (
       <>{header}
         <Screen>
-          <div className="w-14 h-14 border-[6px] border-accent border-t-transparent rounded-full animate-spin mb-6" />
+          <Img3D name="snowflake" className="w-20 h-20 mb-6 animate-spin [animation-duration:6s]" />
           <h2 className="font-display font-bold text-2xl">Conectando con la pantalla…</h2>
           <p className="text-muted font-semibold mt-2">Asegúrate de que el juego esté abierto en la pantalla principal.</p>
         </Screen>
@@ -218,7 +223,8 @@ export default function TeamPhone() {
     case 'lobby':
       body = (
         <Screen>
-          <div className={`tile ${color.bg} w-full max-w-sm p-6 mb-5 text-white text-left`}>
+          <div className={`tile ${color.bg} w-full max-w-sm p-6 pr-28 mb-5 text-white text-left`}>
+            <Img3D name="gift" float className="absolute right-3 top-1/2 -translate-y-1/2 w-24 h-24" />
             <p className="text-sm font-semibold opacity-90">¡Equipo listo!</p>
             <h2 className="font-display font-bold text-3xl">{reg.name}</h2>
             <p className="text-sm font-semibold opacity-90 mt-1">Esperen a que empiece el juego en la pantalla principal.</p>
@@ -240,14 +246,16 @@ export default function TeamPhone() {
     case 'prep':
       body = isActive ? (
         <Screen>
+          <Img3D name="bell" float className="w-24 h-24 mb-3" />
           <Kicker>Ronda {s.round} de {s.totalRounds}</Kicker>
-          <h2 className="font-display font-bold text-4xl text-ok mb-3">¡Les toca!</h2>
+          <h2 className="font-display font-bold text-4xl text-gold mb-3">¡Les toca!</h2>
           <p className="text-xl font-semibold mb-6">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
           {cd(true)}
           <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">¡Listos!</button>
         </Screen>
       ) : (
         <Screen>
+          <Img3D name="snowman" float className="w-28 h-28 mb-4" />
           <h2 className="font-display font-bold text-3xl mb-3">Turno de {otherTeamName}</h2>
           {isValidator ? (
             <p className="text-lg font-semibold text-ok">Ustedes validan este turno: tengan el celular a la mano.</p>
@@ -266,6 +274,7 @@ export default function TeamPhone() {
             onPick={i => { setChosen(i); act('answer', { option: i }); }} />
         ) : (
           <Screen>
+            <Img3D name="tree" float className="w-28 h-28 mb-4" />
             <h2 className="font-display font-bold text-2xl mb-2">{otherTeamName} está contestando</h2>
             <p className="text-muted font-semibold mb-6">Miren la pregunta en la pantalla principal.</p>
             {cd()}
@@ -273,7 +282,7 @@ export default function TeamPhone() {
         );
       } else if (isActive) {
         body = s.game === 'dibujo' ? (
-          <div className="min-h-[100dvh] flex flex-col pt-20 px-3 pb-3 gap-3">
+          <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-3 gap-3">
             <div className={`tile ${tile} flex items-center justify-between gap-3 p-4 text-white`}>
               <div className="text-left min-w-0">
                 <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)}):</p>
@@ -296,6 +305,7 @@ export default function TeamPhone() {
       } else if (isValidator) {
         body = (
           <Screen>
+            <Img3D name="star" float className="w-20 h-20 mb-3" />
             <span className="px-3 py-1 rounded-full bg-ok/15 text-ok text-sm font-semibold mb-3">Ustedes validan a {otherTeamName}</span>
             <p className="text-muted font-semibold">Cuando digan esta palabra en voz alta, toquen Correcto:</p>
             <WordCard word={s.word} tile="bg-surface-high" />
@@ -312,6 +322,7 @@ export default function TeamPhone() {
       } else {
         body = (
           <Screen>
+            <Img3D name="deer" float className="w-28 h-28 mb-4" />
             <h2 className="font-display font-bold text-2xl mb-2">{otherTeamName} está jugando</h2>
             <p className="text-muted font-semibold mb-6">Disfruten el show en la pantalla principal.</p>
             {cd()}
@@ -347,8 +358,11 @@ export default function TeamPhone() {
               {s.result.penalty > 0 && ` +${s.result.penalty}s`}
             </span>
           )}
-          <div className={`tile ${color.bg} w-full max-w-sm p-6 text-white flex items-center gap-4 mb-6`}>
-            <div className="flex items-center gap-2 text-4xl"><FaSyncAlt className="animate-spin" style={{ animationDuration: '3s' }} /><FaMobileAlt /></div>
+          <div className={`tile ${color.bg} w-full max-w-sm p-5 text-white flex items-center gap-4 mb-6`}>
+            <div className="relative shrink-0">
+              <Img3D name="phone" className="w-20 h-20" />
+              <FaSyncAlt className="absolute -right-2 -top-1 text-xl text-gold animate-spin" style={{ animationDuration: '3s' }} />
+            </div>
             <div className="text-left">
               <h2 className="font-display font-bold text-2xl">Cambio de jugador</h2>
               <p className="font-semibold opacity-90">Pásale el celular a</p>
@@ -360,6 +374,7 @@ export default function TeamPhone() {
         </Screen>
       ) : (
         <Screen>
+          <Img3D name="sled" float className="w-28 h-28 mb-4" />
           <h2 className="font-display font-bold text-2xl mb-3">Cambio de jugador en {otherTeamName}</h2>
           {isValidator && s.result?.correct && <p className="text-ok font-semibold text-xl mb-3 flex items-center gap-2">¡Validado! <FaCheck /></p>}
           {cd()}
@@ -374,7 +389,7 @@ export default function TeamPhone() {
       const won = s.phase === 'finished' && pos === 1;
       body = (
         <Screen>
-          {won && <div className="w-24 h-24 rounded-full bg-gold/15 text-gold flex items-center justify-center text-5xl mb-4"><FaTrophy /></div>}
+          <Img3D name={won ? 'trophy' : s.phase === 'finished' ? 'popper' : 'star'} float className="w-28 h-28 mb-4" />
           <h2 className={`font-display font-bold text-3xl mb-1 ${won ? 'text-gold' : ''}`}>
             {s.phase === 'finished' ? (won ? '¡Ganaron!' : '¡Juego terminado!') : `Fin de la ronda ${s.round}`}
           </h2>
@@ -422,7 +437,7 @@ function QuestionPad({ s, who, whoClass, chosen, locked, countdown, onPick }: {
   s: PublicState; who: string; whoClass: string; chosen: number | null; locked: boolean; countdown: React.ReactNode; onPick: (i: number) => void;
 }) {
   return (
-    <div className="min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
+    <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
       <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
         <div className="flex-1 min-w-0">
           <p className="text-sm text-muted font-semibold">Contesta <b className={`font-display text-base ${whoClass}`}>{who}</b></p>
@@ -469,9 +484,10 @@ function JoinForm({ game, teamId, initial, onSave }: {
   const input = 'w-full bg-surface-high rounded-md px-4 outline-none focus:ring-2 focus:ring-accent placeholder:text-outline';
 
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center justify-center p-4">
+    <div className="relative z-10 min-h-[100dvh] flex flex-col items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm flex flex-col gap-4">
-        <div className={`tile ${color.bg} p-6 text-white`}>
+        <div className={`tile ${color.bg} p-6 pr-32 text-white`}>
+          <Img3D name="santa" float className="absolute right-2 top-1/2 -translate-y-1/2 w-28 h-28" />
           <p className="text-sm font-semibold opacity-90">{GAMES[game]}</p>
           <h1 className="font-display font-bold text-4xl">Equipo {teamId}</h1>
           <p className="text-sm font-semibold opacity-90 mt-2">Un solo celular para todo el equipo. Anoten a los integrantes en el orden en que van a jugar.</p>

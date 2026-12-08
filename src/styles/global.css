@@ -1,57 +1,68 @@
 @import "tailwindcss";
 
-/* Tokens de diseño (mismos valores en la app y en la web) */
+/* Tokens de diseño navideños (mismos valores en la app y en la web) */
 @theme {
-  --color-bg: #0B0C2A;
-  --color-surface-dim: #080920;
-  --color-surface-low: #121336;
-  --color-surface: #161842;
-  --color-surface-high: #1E2052;
-  --color-surface-highest: #282A68;
-  --color-on-surface: #F4F5FF;
-  --color-muted: #A5A7D4;
-  --color-outline: #7375A8;
-  --color-accent: #B94BFF;
-  --color-accent-soft: #E4B5FF;
-  --color-accent-deep: #653087;
-  --color-gold: #FCBB4C;
-  --color-ok: #34D399;
-  --color-bad: #FF7A6B;
+  --color-bg: #0C2618;
+  --color-surface-dim: #081B11;
+  --color-surface-low: #10301F;
+  --color-surface: #143A26;
+  --color-surface-high: #1C4A32;
+  --color-surface-highest: #285E41;
+  --color-on-surface: #FBF6EA;
+  --color-muted: #B5CDBC;
+  --color-outline: #7FA28A;
+  --color-accent: #E0383E;
+  --color-accent-soft: #FFA7A0;
+  --color-accent-deep: #8E1B22;
+  --color-gold: #F6C453;
+  --color-ok: #6EE7A0;
+  --color-bad: #FF6F61;
 
   /* Colores de las tarjetas de juego */
-  --color-cat-red: #E84A27;
-  --color-cat-purple: #6D28D9;
-  --color-cat-blue: #2563EB;
-  --color-cat-amber: #D97706;
+  --color-cat-red: #C8302F;
+  --color-cat-purple: #1F8452;
+  --color-cat-blue: #9B2347;
+  --color-cat-amber: #C88A1C;
 
   /* Equipos: color de fondo y versión clara para texto */
-  --color-team1: #E84A27;
-  --color-team1-soft: #FF9B7A;
-  --color-team2: #6D28D9;
-  --color-team2-soft: #C9A3FF;
-  --color-team3: #2563EB;
-  --color-team3-soft: #8DB8FF;
-  --color-team4: #D97706;
-  --color-team4-soft: #FCD27A;
+  --color-team1: #C8302F;
+  --color-team1-soft: #FF9C93;
+  --color-team2: #1F8452;
+  --color-team2-soft: #8FE6B5;
+  --color-team3: #C88A1C;
+  --color-team3-soft: #FFD77A;
+  --color-team4: #2F6FC4;
+  --color-team4-soft: #A9CBFF;
 
   --font-display: "Rubik", system-ui, sans-serif;
   --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "Spline Sans Mono", ui-monospace, monospace;
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
 }
 
 @layer base {
   body {
     background-color: var(--color-bg);
+    background-image:
+      radial-gradient(ellipse 60% 45% at 15% 0%, rgba(46, 140, 88, 0.35), transparent 70%),
+      radial-gradient(ellipse 50% 40% at 100% 100%, rgba(200, 48, 47, 0.18), transparent 70%);
+    background-attachment: fixed;
     color: var(--color-on-surface);
     font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
   }
+}
+
+@layer components {
+/* Superficies verdes con brillo suave, como las tarjetas de la referencia */
+.bg-surface {
+  background-image: radial-gradient(ellipse 90% 60% at 20% 0%, rgba(255, 255, 255, 0.06), transparent 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 30px rgba(0, 0, 0, 0.18);
 }
 
 /* Botones */
@@ -68,32 +79,75 @@
 }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent); }
-.btn-primary { background: var(--color-accent); color: #fff; }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
-.btn-ghost { background: var(--color-surface-high); color: var(--color-on-surface); }
-.btn-ghost:hover:not(:disabled) { background: var(--color-surface-highest); }
-.btn-ok { background: var(--color-ok); color: #052E1F; }
-.btn-ok:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-gold); }
+.btn-primary {
+  background: linear-gradient(180deg, #EE4D50, #C8282E);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px rgba(200, 40, 46, 0.35);
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-ghost { background: rgba(255, 255, 255, 0.1); color: var(--color-on-surface); }
+.btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+.btn-ok {
+  background: linear-gradient(180deg, #FFFFFF, #EDE6D6);
+  color: #0C2618;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.btn-ok:hover:not(:disabled) { filter: brightness(1.03); }
 .btn-danger { background: transparent; color: var(--color-bad); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-bad) 50%, transparent); }
 .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-bad) 15%, transparent); }
 
-/* Tarjeta de color con figuras geométricas (como las categorías de la referencia) */
+/* Tarjeta de color con brillo y relieve suave */
 .tile {
   position: relative;
   border-radius: var(--radius-xl);
   overflow: hidden;
   isolation: isolate;
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 14px 30px rgba(0, 0, 0, 0.25);
 }
 .tile::before, .tile::after {
   content: "";
   position: absolute;
   z-index: -1;
-  background: rgba(255, 255, 255, 0.1);
   pointer-events: none;
 }
-.tile::before { width: 70%; height: 140%; right: -18%; top: -30%; border-radius: 0 0 0 40%; transform: rotate(8deg); }
-.tile::after { width: 60%; aspect-ratio: 1; left: -18%; bottom: -35%; border-radius: 9999px; background: rgba(255, 255, 255, 0.07); }
+/* Copos de nieve en el fondo de la tarjeta */
+.tile::before {
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.35) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 72% 14%, rgba(255, 255, 255, 0.3) 0 1px, transparent 2px),
+    radial-gradient(circle at 86% 58%, rgba(255, 255, 255, 0.25) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 40% 80%, rgba(255, 255, 255, 0.22) 0 1px, transparent 2px),
+    radial-gradient(circle at 60% 46%, rgba(255, 255, 255, 0.18) 0 1px, transparent 2px);
+  background-size: 160px 140px;
+}
+.tile::after { width: 60%; aspect-ratio: 1; right: -20%; top: -30%; border-radius: 9999px; background: rgba(255, 255, 255, 0.08); }
+
+/* Imágenes 3D */
+.img-3d { user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.35)); }
+@keyframes floaty { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-8px) rotate(var(--r, 0deg)); } }
+.float { animation: floaty 4s ease-in-out infinite; }
+
+/* Nieve cayendo (capa fija detrás del contenido) */
+.snow, .snow::before, .snow::after {
+  position: fixed;
+  inset: -200px 0 0 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.35) 0 1px, transparent 2px);
+  background-size: 220px 220px, 140px 140px;
+  background-position: 0 0, 60px 90px;
+  animation: snowfall 22s linear infinite;
+}
+.snow::before, .snow::after { content: ""; inset: 0; animation-duration: 34s; background-size: 300px 300px, 180px 180px; background-position: 120px 40px, 30px 150px; opacity: 0.6; }
+.snow::after { animation-duration: 48s; opacity: 0.4; }
+@keyframes snowfall { from { transform: translateY(0); } to { transform: translateY(220px); } }
+@media (prefers-reduced-motion: reduce) { .snow, .snow::before, .snow::after, .float { animation: none; } }
+}
 
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
