@@ -139,25 +139,25 @@ export default function DrawPad({ item, send }: { item: number; send: (event: st
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
-        className="bg-white rounded-xl border-2 border-white/20 mx-auto max-w-full"
+        className="bg-white rounded-xl mx-auto max-w-full shadow-xl"
         style={{ aspectRatio: '3 / 4', height: 'min(62dvh, calc((100vw - 24px) * 4 / 3))', touchAction: 'none' }}
       />
-      <div className="bg-[#191a24] rounded-xl p-3 border border-white/10 flex flex-col gap-3">
+      <div className="bg-surface rounded-xl p-3 flex flex-col gap-3">
         <div className="flex justify-between">
           {COLORS.map(c => (
             <button key={c} onClick={() => setColor(c)} aria-label={`Color ${c}`}
-              className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`}
+              className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-accent scale-110' : 'border-transparent'}`}
               style={{ backgroundColor: c }} />
           ))}
           <button onClick={() => setColor('#ffffff')} aria-label="Borrador"
-            className={`w-9 h-9 rounded-full bg-white text-black flex items-center justify-center border-2 ${color === '#ffffff' ? 'border-pink-500 scale-110' : 'border-gray-300'}`}>
+            className={`w-9 h-9 rounded-full bg-white text-black flex items-center justify-center border-2 ${color === '#ffffff' ? 'border-accent scale-110' : 'border-outline'}`}>
             <FaEraser size={14} />
           </button>
         </div>
         <div className="flex items-center gap-3">
-          <input type="range" min="0.004" max="0.05" step="0.004" value={size} onChange={e => setSize(parseFloat(e.target.value))} className="flex-1" aria-label="Grosor" />
-          <button onClick={undo} disabled={count === 0} className="w-11 h-11 bg-white/10 rounded-xl flex items-center justify-center disabled:opacity-30" aria-label="Deshacer"><FaUndo /></button>
-          <button onClick={clear} className="w-11 h-11 bg-red-500/20 text-red-400 rounded-xl flex items-center justify-center" aria-label="Borrar todo"><FaTrash /></button>
+          <input type="range" min="0.004" max="0.05" step="0.004" value={size} onChange={e => setSize(parseFloat(e.target.value))} className="flex-1 accent-accent" aria-label="Grosor" />
+          <button onClick={undo} disabled={count === 0} className="w-11 h-11 bg-surface-high rounded-md flex items-center justify-center disabled:opacity-30" aria-label="Deshacer"><FaUndo /></button>
+          <button onClick={clear} className="w-11 h-11 bg-bad/15 text-bad rounded-md flex items-center justify-center" aria-label="Borrar todo"><FaTrash /></button>
         </div>
       </div>
     </div>

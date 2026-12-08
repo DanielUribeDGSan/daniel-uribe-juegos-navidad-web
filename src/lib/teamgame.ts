@@ -102,11 +102,11 @@ export const memberName = (team: TeamState | undefined, offset = 0): string => {
   return team.members[(team.nextMember + offset) % n];
 };
 
-export const TEAM_COLORS: Record<number, { text: string; bg: string; border: string; hex: string }> = {
-  1: { text: 'text-red-400', bg: 'bg-red-500', border: 'border-red-500', hex: '#ef4444' },
-  2: { text: 'text-green-400', bg: 'bg-green-500', border: 'border-green-500', hex: '#22c55e' },
-  3: { text: 'text-sky-400', bg: 'bg-sky-500', border: 'border-sky-500', hex: '#0ea5e9' },
-  4: { text: 'text-yellow-300', bg: 'bg-yellow-500', border: 'border-yellow-500', hex: '#eab308' },
+export const TEAM_COLORS: Record<number, { text: string; bg: string; border: string; ring: string; hex: string }> = {
+  1: { text: 'text-team1-soft', bg: 'bg-team1', border: 'border-team1', ring: 'ring-team1', hex: '#E84A27' },
+  2: { text: 'text-team2-soft', bg: 'bg-team2', border: 'border-team2', ring: 'ring-team2', hex: '#6D28D9' },
+  3: { text: 'text-team3-soft', bg: 'bg-team3', border: 'border-team3', ring: 'ring-team3', hex: '#2563EB' },
+  4: { text: 'text-team4-soft', bg: 'bg-team4', border: 'border-team4', ring: 'ring-team4', hex: '#D97706' },
 };
 
 export const formatTime = (sec: number) =>

@@ -4,10 +4,11 @@ import { supabase } from '../../lib/supabase';
 import { EV, TEAM_COLORS, channelName, formatTime, memberName, rankTeams } from '../../lib/teamgame';
 import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
-import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaMobileAlt, FaTrophy, FaHourglassHalf, FaUserSecret, FaWifi } from 'react-icons/fa';
+import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaMobileAlt, FaTrophy, FaUserSecret, FaWifi, FaTimes, FaPlus } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
-const GAMES: Record<GameKind, string> = { preguntas: 'Voodoo Trivia', mimica: 'Mímica Salvaje', dibujo: 'Dibujo Extremo' };
+const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo' };
+const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: 'bg-cat-purple', dibujo: 'bg-cat-blue' };
 
 interface Registration { name: string; members: string[] }
 
@@ -26,9 +27,32 @@ const Screen = ({ children, className = '' }: { children: React.ReactNode; class
   <div className={`min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center ${className}`}>{children}</div>
 );
 
-const Countdown = ({ value, big = false }: { value: number; big?: boolean }) => (
-  <div className={`${big ? 'w-36 h-36 text-6xl' : 'w-20 h-20 text-3xl'} rounded-full border-8 border-orange-500 flex items-center justify-center font-black text-white`}>
-    {value}
+/** Anillo de cuenta regresiva (mismo estilo que la pantalla principal). */
+const Countdown = ({ value, big = false, stroke = '#B94BFF' }: { value: number; big?: boolean; stroke?: string }) => {
+  // El máximo es el primer valor de la fase (se reinicia con `key`).
+  const maxRef = useRef(value);
+  if (value > maxRef.current) maxRef.current = value;
+  const size = big ? 144 : 84;
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  const top = Math.max(maxRef.current, 1);
+  const pct = Math.max(0, Math.min(1, value / top));
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="50" cy="50" r={r} stroke="#282A68" strokeWidth="7" fill="none" />
+        <circle cx="50" cy="50" r={r} stroke={value <= 5 ? '#FF7A6B' : stroke} strokeWidth="7" strokeLinecap="round" fill="none"
+          strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset 900ms linear' }} />
+      </svg>
+      <span className="font-mono font-bold tabular-nums" style={{ fontSize: size * 0.36 }}>{value}</span>
+    </div>
+  );
+};
+
+/** Tarjeta grande con la palabra secreta. */
+const WordCard = ({ word, tile }: { word: string | null; tile: string }) => (
+  <div className={`tile ${tile} w-full max-w-sm px-6 py-10 my-6 text-white`}>
+    <h1 className="font-display font-bold text-5xl break-words">{word}</h1>
   </div>
 );
 
@@ -120,10 +144,15 @@ export default function TeamPhone() {
   }, [params, send]);
 
   if (!params) {
-    return <Screen><h1 className="text-2xl font-black">Escanea el QR de tu equipo en la pantalla principal.</h1></Screen>;
+    return (
+      <Screen>
+        <h1 className="font-display font-bold text-2xl">Escanea el QR de tu equipo en la pantalla principal.</h1>
+      </Screen>
+    );
   }
 
   const color = TEAM_COLORS[params.teamId];
+  const tile = GAME_TILE[params.game];
 
   /* ---------- Registro del equipo ---------- */
   if (!reg || editing) {
@@ -145,10 +174,17 @@ export default function TeamPhone() {
 
   const offline = !state || now - lastMsg > 6000;
   const header = (
-    <div className={`fixed top-0 inset-x-0 z-20 flex items-center justify-between px-4 py-2 bg-[#191a24]/95 border-b-4 ${color.border}`}>
-      <span className={`font-black uppercase ${color.text}`}>{reg.name}</span>
-      <span className="text-xs font-bold text-gray-400 uppercase">{GAMES[params.game]}</span>
-      <span className={`text-xs font-black flex items-center gap-1 ${offline ? 'text-red-400' : 'text-green-400'}`}>{offline ? <FaWifi className="opacity-50" /> : <FaWifi />}{offline ? 'sin conexión' : 'en línea'}</span>
+    <div className="fixed top-0 inset-x-0 z-20 px-3 pt-3">
+      <div className="flex items-center gap-3 rounded-lg bg-surface/95 backdrop-blur px-3 py-2">
+        <span className={`w-8 h-8 rounded-md ${color.bg} flex items-center justify-center font-display font-bold text-white`}>{params.teamId}</span>
+        <div className="flex-1 min-w-0 leading-tight">
+          <p className="font-display font-semibold truncate">{reg.name}</p>
+          <p className="text-xs text-muted font-semibold">{GAMES[params.game]}</p>
+        </div>
+        <span className={`text-xs font-semibold flex items-center gap-1.5 px-2.5 py-1 rounded-full ${offline ? 'bg-bad/15 text-bad' : 'bg-ok/15 text-ok'}`}>
+          <FaWifi className={offline ? 'opacity-50' : ''} />{offline ? 'Sin conexión' : 'En línea'}
+        </span>
+      </div>
     </div>
   );
 
@@ -156,9 +192,9 @@ export default function TeamPhone() {
     return (
       <>{header}
         <Screen>
-          <div className="w-14 h-14 border-8 border-orange-500 border-t-transparent rounded-full animate-spin mb-6" />
-          <h2 className="text-2xl font-black uppercase">Conectando con la pantalla…</h2>
-          <p className="text-gray-400 font-bold mt-2">Asegúrate de que el juego esté abierto en la pantalla principal.</p>
+          <div className="w-14 h-14 border-[6px] border-accent border-t-transparent rounded-full animate-spin mb-6" />
+          <h2 className="font-display font-bold text-2xl">Conectando con la pantalla…</h2>
+          <p className="text-muted font-semibold mt-2">Asegúrate de que el juego esté abierto en la pantalla principal.</p>
         </Screen>
       </>
     );
@@ -171,6 +207,10 @@ export default function TeamPhone() {
   const activeTeam = s.teams.find(t => t.id === s.activeTeam);
   const already = sentSeq === s.seq;
   const otherTeamName = activeTeam?.name ?? `Equipo ${s.activeTeam}`;
+  const cd = (big = false) => <Countdown key={phaseKey} value={s.countdown} big={big} />;
+  const Kicker = ({ children }: { children: React.ReactNode }) => (
+    <p className="text-sm font-semibold text-accent-soft mb-2">{children}</p>
+  );
 
   let body: React.ReactNode = null;
 
@@ -178,18 +218,21 @@ export default function TeamPhone() {
     case 'lobby':
       body = (
         <Screen>
-          <h2 className="text-3xl font-black uppercase mb-2">¡Equipo listo!</h2>
-          <p className="text-gray-300 font-bold mb-6">Esperen a que empiece el juego en la pantalla principal.</p>
-          <div className="w-full max-w-sm bg-[#191a24] rounded-2xl p-4 border border-white/10 mb-6">
+          <div className={`tile ${color.bg} w-full max-w-sm p-6 mb-5 text-white text-left`}>
+            <p className="text-sm font-semibold opacity-90">¡Equipo listo!</p>
+            <h2 className="font-display font-bold text-3xl">{reg.name}</h2>
+            <p className="text-sm font-semibold opacity-90 mt-1">Esperen a que empiece el juego en la pantalla principal.</p>
+          </div>
+          <div className="w-full max-w-sm bg-surface rounded-xl p-2 mb-4">
             {reg.members.map((m, i) => (
-              <div key={i} className="flex items-center gap-3 py-2 border-b border-white/5 last:border-0">
-                <span className={`w-8 h-8 rounded-full ${color.bg} flex items-center justify-center font-black`}>{i + 1}</span>
-                <span className="font-bold text-lg">{m}</span>
+              <div key={i} className="flex items-center gap-3 p-2">
+                <span className={`w-9 h-9 rounded-md ${color.bg} flex items-center justify-center font-display font-bold text-white`}>{i + 1}</span>
+                <span className="font-semibold text-lg">{m}</span>
               </div>
             ))}
           </div>
-          <p className="text-sm text-gray-400 font-bold mb-4">Jugarán en este orden y se irán pasando este celular.</p>
-          <button onClick={() => setEditing(true)} className="bg-white/10 px-5 py-3 rounded-xl font-bold">Editar integrantes</button>
+          <p className="text-sm text-muted font-semibold mb-4">Jugarán en este orden y se irán pasando este celular.</p>
+          <button onClick={() => setEditing(true)} className="btn btn-ghost">Editar integrantes</button>
         </Screen>
       );
       break;
@@ -197,23 +240,21 @@ export default function TeamPhone() {
     case 'prep':
       body = isActive ? (
         <Screen>
-          <p className="text-gray-300 font-bold uppercase mb-2">Ronda {s.round} de {s.totalRounds}</p>
-          <h2 className="text-4xl font-black uppercase text-green-400 mb-4">¡Les toca!</h2>
-          <p className="text-xl font-bold mb-6">Empieza <span className="text-orange-400 font-black text-2xl">{memberName(me)}</span></p>
-          <Countdown value={s.countdown} big />
-          <button onClick={() => act('ready')} disabled={already} className="btn-3d-green w-full max-w-sm py-4 text-2xl uppercase mt-8 disabled:opacity-50">
-            ¡Listos!
-          </button>
+          <Kicker>Ronda {s.round} de {s.totalRounds}</Kicker>
+          <h2 className="font-display font-bold text-4xl text-ok mb-3">¡Les toca!</h2>
+          <p className="text-xl font-semibold mb-6">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
+          {cd(true)}
+          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">¡Listos!</button>
         </Screen>
       ) : (
         <Screen>
-          <h2 className="text-3xl font-black uppercase mb-3">Turno de {otherTeamName}</h2>
+          <h2 className="font-display font-bold text-3xl mb-3">Turno de {otherTeamName}</h2>
           {isValidator ? (
-            <p className="text-xl font-black text-green-400">Ustedes validan este turno: tengan el celular a la mano.</p>
+            <p className="text-lg font-semibold text-ok">Ustedes validan este turno: tengan el celular a la mano.</p>
           ) : (
-            <p className="text-gray-400 font-bold">Esperen su turno.</p>
+            <p className="text-muted font-semibold">Esperen su turno.</p>
           )}
-          <div className="mt-6"><Countdown value={s.countdown} /></div>
+          <div className="mt-6">{cd()}</div>
         </Screen>
       );
       break;
@@ -221,66 +262,59 @@ export default function TeamPhone() {
     case 'turn':
       if (s.game === 'preguntas') {
         body = isActive ? (
-          <QuestionPad s={s} who={memberName(me)} chosen={chosen} locked={already} onPick={i => { setChosen(i); act('answer', { option: i }); }} />
+          <QuestionPad s={s} who={memberName(me)} whoClass={color.text} chosen={chosen} locked={already} countdown={cd()}
+            onPick={i => { setChosen(i); act('answer', { option: i }); }} />
         ) : (
           <Screen>
-            <h2 className="text-2xl font-black uppercase mb-2">{otherTeamName} está contestando</h2>
-            <p className="text-gray-400 font-bold mb-6">Miren la pregunta en la pantalla principal.</p>
-            <Countdown value={s.countdown} />
+            <h2 className="font-display font-bold text-2xl mb-2">{otherTeamName} está contestando</h2>
+            <p className="text-muted font-semibold mb-6">Miren la pregunta en la pantalla principal.</p>
+            {cd()}
           </Screen>
         );
       } else if (isActive) {
         body = s.game === 'dibujo' ? (
-          <div className="min-h-[100dvh] flex flex-col pt-12 px-3 pb-3 gap-3">
-            <div className="flex items-center justify-between">
-              <div className="text-left">
-                <p className="text-xs font-bold text-pink-300 uppercase">Dibuja ({memberName(me)}):</p>
-                <p className="text-3xl font-black uppercase leading-tight">{s.word}</p>
+          <div className="min-h-[100dvh] flex flex-col pt-20 px-3 pb-3 gap-3">
+            <div className={`tile ${tile} flex items-center justify-between gap-3 p-4 text-white`}>
+              <div className="text-left min-w-0">
+                <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)}):</p>
+                <p className="font-display font-bold text-3xl leading-tight break-words">{s.word}</p>
               </div>
-              <span className={`text-3xl font-black ${s.countdown <= 10 ? 'text-red-500 animate-pulse' : ''}`}>{s.countdown}s</span>
+              <span className={`font-mono font-bold text-3xl tabular-nums ${s.countdown <= 10 ? 'animate-pulse' : ''}`}>{s.countdown}s</span>
             </div>
             <DrawPad item={s.itemCounter} send={send} />
-            <button onClick={() => act('pass')} disabled={already} className="bg-white/10 border-2 border-white/20 py-3 rounded-xl font-black uppercase disabled:opacity-40">
-              Pasar (+30s)
-            </button>
+            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full">Pasar (+30s)</button>
           </div>
         ) : (
           <Screen>
-            <p className="text-gray-300 font-bold uppercase mb-1">{memberName(me)}, haz la mímica de:</p>
-            <div className="bg-white/10 p-8 rounded-2xl border-4 border-orange-500 my-6 w-full max-w-sm">
-              <h1 className="text-5xl font-black uppercase break-words">{s.word}</h1>
-            </div>
-            <p className="text-sm text-gray-400 font-bold mb-4">Sin hablar. Tu equipo adivina y el otro equipo valida.</p>
-            <Countdown value={s.countdown} />
-            <button onClick={() => act('pass')} disabled={already} className="w-full max-w-sm bg-white/10 border-2 border-white/20 py-4 rounded-xl text-xl font-black uppercase mt-6 disabled:opacity-40">
-              Pasar (+30s)
-            </button>
+            <Kicker>{memberName(me)}, haz la mímica de:</Kicker>
+            <WordCard word={s.word} tile={tile} />
+            <p className="text-sm text-muted font-semibold mb-4">Sin hablar. Tu equipo adivina y el otro equipo valida.</p>
+            {cd()}
+            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full max-w-sm text-lg !py-4 mt-6">Pasar (+30s)</button>
           </Screen>
         );
       } else if (isValidator) {
         body = (
-          <Screen className="bg-green-950/40">
-            <h2 className="text-xl font-black text-green-400 uppercase mb-1">Ustedes validan a {otherTeamName}</h2>
-            <p className="text-sm text-gray-300 font-bold">Cuando digan esta palabra en voz alta, toquen CORRECTO:</p>
-            <div className="bg-white/10 p-8 rounded-2xl border-4 border-green-500 my-6 w-full max-w-sm">
-              <h1 className="text-5xl font-black uppercase break-words">{s.word}</h1>
+          <Screen>
+            <span className="px-3 py-1 rounded-full bg-ok/15 text-ok text-sm font-semibold mb-3">Ustedes validan a {otherTeamName}</span>
+            <p className="text-muted font-semibold">Cuando digan esta palabra en voz alta, toquen Correcto:</p>
+            <WordCard word={s.word} tile="bg-surface-high" />
+            <div className="flex gap-5 items-center mb-2">
+              {cd()}
+              <span className="text-muted font-semibold">Tiempo <span className="font-mono font-bold text-on-surface">{formatTime(s.turnElapsed)}</span></span>
             </div>
-            <div className="flex gap-6 items-center mb-2">
-              <Countdown value={s.countdown} />
-              <span className="text-gray-300 font-bold">Tiempo: {formatTime(s.turnElapsed)}</span>
-            </div>
-            <button onClick={() => act('correct')} disabled={already} className="btn-3d-green w-full max-w-sm py-6 text-3xl uppercase mt-6 disabled:opacity-50">
-              <FaCheck className="inline mr-2" /> ¡Correcto!
+            <button onClick={() => act('correct')} disabled={already} className="btn btn-ok w-full max-w-sm text-3xl !py-5 mt-6">
+              <FaCheck /> ¡Correcto!
             </button>
-            <p className="text-xs text-gray-500 font-bold mt-4 flex items-center gap-2"><FaUserSecret /> No le enseñen la palabra al otro equipo</p>
+            <p className="text-xs text-muted font-semibold mt-4 flex items-center gap-2"><FaUserSecret /> No le enseñen la palabra al otro equipo</p>
           </Screen>
         );
       } else {
         body = (
           <Screen>
-            <h2 className="text-2xl font-black uppercase mb-2">{otherTeamName} está jugando</h2>
-            <p className="text-gray-400 font-bold mb-6">Disfruten el show en la pantalla principal.</p>
-            <Countdown value={s.countdown} />
+            <h2 className="font-display font-bold text-2xl mb-2">{otherTeamName} está jugando</h2>
+            <p className="text-muted font-semibold mb-6">Disfruten el show en la pantalla principal.</p>
+            {cd()}
           </Screen>
         );
       }
@@ -289,14 +323,16 @@ export default function TeamPhone() {
     case 'feedback': {
       const r = s.result;
       body = (
-        <Screen className={r?.correct ? 'bg-green-950/50' : 'bg-red-950/50'}>
-          <div className="text-8xl mb-4">{r?.correct ? <FaCheckCircle className="text-green-400" /> : <FaTimesCircle className="text-red-400" />}</div>
-          <h2 className={`text-4xl font-black uppercase mb-2 ${r?.correct ? 'text-green-400' : 'text-red-400'}`}>
+        <Screen>
+          <div className={`w-28 h-28 rounded-full flex items-center justify-center text-6xl mb-5 ${r?.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
+            {r?.correct ? <FaCheckCircle /> : <FaTimesCircle />}
+          </div>
+          <h2 className={`font-display font-bold text-4xl mb-2 ${r?.correct ? 'text-ok' : 'text-bad'}`}>
             {r?.correct ? '¡Correcto!' : r?.kind === 'timeout' ? '¡Se acabó el tiempo!' : 'Incorrecto'}
           </h2>
-          {r?.correct && <p className="text-2xl font-black">+{r.points} pts</p>}
-          {!r?.correct && r?.reveal && <p className="text-xl font-bold text-gray-200">La respuesta era: <b>{r.reveal}</b></p>}
-          {!isActive && <p className="text-gray-400 font-bold mt-4">({otherTeamName})</p>}
+          {r?.correct && <p className="font-mono font-bold text-2xl">+{r.points} pts</p>}
+          {!r?.correct && r?.reveal && <p className="text-lg font-semibold text-muted">La respuesta era: <b className="text-on-surface">{r.reveal}</b></p>}
+          {!isActive && <p className="text-muted font-semibold mt-4">({otherTeamName})</p>}
         </Screen>
       );
       break;
@@ -304,26 +340,29 @@ export default function TeamPhone() {
 
     case 'switch':
       body = isActive ? (
-        <Screen className="bg-orange-950/40">
+        <Screen>
           {s.result && (
-            <p className={`text-2xl font-black uppercase mb-4 ${s.result.correct ? 'text-green-400' : 'text-red-400'}`}>
+            <span className={`px-4 py-1.5 rounded-full font-display font-semibold text-lg mb-5 ${s.result.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
               {s.result.correct ? '¡Correcto!' : s.result.kind === 'pass' ? 'Pasaron' : '¡Tiempo!'}
               {s.result.penalty > 0 && ` +${s.result.penalty}s`}
-            </p>
+            </span>
           )}
-          <div className="flex items-center gap-3 text-6xl text-orange-400 mb-4"><FaSyncAlt className="animate-spin" style={{ animationDuration: '3s' }} /><FaMobileAlt /></div>
-          <h2 className="text-4xl font-black uppercase mb-3">Cambio de jugador</h2>
-          <p className="text-xl font-bold mb-6">Pásale el celular a<br /><span className="text-orange-400 text-4xl font-black">{memberName(me)}</span></p>
-          <Countdown value={s.countdown} big />
-          <button onClick={() => act('ready')} disabled={already} className="btn-3d-green w-full max-w-sm py-4 text-2xl uppercase mt-8 disabled:opacity-50">
-            Ya lo tengo
-          </button>
+          <div className={`tile ${color.bg} w-full max-w-sm p-6 text-white flex items-center gap-4 mb-6`}>
+            <div className="flex items-center gap-2 text-4xl"><FaSyncAlt className="animate-spin" style={{ animationDuration: '3s' }} /><FaMobileAlt /></div>
+            <div className="text-left">
+              <h2 className="font-display font-bold text-2xl">Cambio de jugador</h2>
+              <p className="font-semibold opacity-90">Pásale el celular a</p>
+            </div>
+          </div>
+          <p className="font-display font-bold text-4xl mb-6">{memberName(me)}</p>
+          {cd(true)}
+          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">Ya lo tengo</button>
         </Screen>
       ) : (
         <Screen>
-          <h2 className="text-2xl font-black uppercase mb-2">Cambio de jugador en {otherTeamName}</h2>
-          {isValidator && s.result?.correct && <p className="text-green-400 font-black text-xl mb-2">¡Validado! <FaCheck className="inline" /></p>}
-          <Countdown value={s.countdown} />
+          <h2 className="font-display font-bold text-2xl mb-3">Cambio de jugador en {otherTeamName}</h2>
+          {isValidator && s.result?.correct && <p className="text-ok font-semibold text-xl mb-3 flex items-center gap-2">¡Validado! <FaCheck /></p>}
+          {cd()}
         </Screen>
       );
       break;
@@ -332,22 +371,24 @@ export default function TeamPhone() {
     case 'finished': {
       const ranked = rankTeams(s);
       const pos = ranked.findIndex(t => t.id === params.teamId) + 1;
+      const won = s.phase === 'finished' && pos === 1;
       body = (
         <Screen>
-          <h2 className="text-3xl font-black uppercase text-yellow-400 mb-2">
-            {s.phase === 'finished' && pos === 1 && <FaTrophy className="inline mr-2" />}
-            {s.phase === 'finished' ? (pos === 1 ? '¡GANARON!' : '¡Juego terminado!') : `Fin de la ronda ${s.round}`}
+          {won && <div className="w-24 h-24 rounded-full bg-gold/15 text-gold flex items-center justify-center text-5xl mb-4"><FaTrophy /></div>}
+          <h2 className={`font-display font-bold text-3xl mb-1 ${won ? 'text-gold' : ''}`}>
+            {s.phase === 'finished' ? (won ? '¡Ganaron!' : '¡Juego terminado!') : `Fin de la ronda ${s.round}`}
           </h2>
-          <p className="text-xl font-bold mb-6">Van en el lugar #{pos}</p>
-          <div className="w-full max-w-sm space-y-2">
+          <p className="text-lg text-muted font-semibold mb-6">Van en el lugar #{pos}</p>
+          <div className="w-full max-w-sm flex flex-col gap-2">
             {ranked.map((t, i) => (
-              <div key={t.id} className={`flex justify-between items-center p-3 rounded-xl bg-[#191a24] border-2 ${t.id === params.teamId ? TEAM_COLORS[t.id].border : 'border-transparent'}`}>
-                <span className="font-black">{i + 1}. {t.name}</span>
-                <span className="font-black">{s.game === 'preguntas' ? `${t.score} pts` : formatTime(t.timeSec)}</span>
+              <div key={t.id} className={`flex items-center gap-3 p-3 rounded-lg bg-surface ${t.id === params.teamId ? 'ring-2 ring-accent' : ''}`}>
+                <span className={`w-9 h-9 rounded-md ${TEAM_COLORS[t.id].bg} flex items-center justify-center font-display font-bold text-white`}>{i + 1}</span>
+                <span className="flex-1 text-left font-semibold truncate">{t.name}</span>
+                <span className="font-mono font-bold tabular-nums">{s.game === 'preguntas' ? `${t.score} pts` : formatTime(t.timeSec)}</span>
               </div>
             ))}
           </div>
-          <p className="text-gray-400 font-bold mt-6">Miren la pantalla principal.</p>
+          <p className="text-muted font-semibold mt-6">Miren la pantalla principal.</p>
         </Screen>
       );
       break;
@@ -358,7 +399,7 @@ export default function TeamPhone() {
     <>
       {header}
       {offline && (
-        <div className="fixed top-12 inset-x-0 z-20 bg-red-600 text-white text-center text-sm font-bold py-1">
+        <div className="fixed top-[68px] inset-x-3 z-20 bg-bad text-white text-center text-sm font-semibold py-1.5 rounded-md">
           Reconectando con la pantalla principal…
         </div>
       )}
@@ -369,39 +410,43 @@ export default function TeamPhone() {
 
 /* ---------- Pregunta en el celular ---------- */
 
+// Mismos colores que las opciones en la pantalla principal
 const OPTION_STYLES = [
-  { cls: 'btn-3d-red', Icon: BsTriangleFill, text: 'text-white' },
-  { cls: 'btn-3d-blue', Icon: BsDiamondFill, text: 'text-white' },
-  { cls: 'btn-3d-yellow', Icon: BsCircleFill, text: 'text-black' },
-  { cls: 'btn-3d-green', Icon: BsSquareFill, text: 'text-white' },
+  { bg: 'bg-cat-red', Icon: BsTriangleFill },
+  { bg: 'bg-cat-purple', Icon: BsDiamondFill },
+  { bg: 'bg-cat-blue', Icon: BsCircleFill },
+  { bg: 'bg-cat-amber', Icon: BsSquareFill },
 ];
 
-function QuestionPad({ s, who, chosen, locked, onPick }: {
-  s: PublicState; who: string; chosen: number | null; locked: boolean; onPick: (i: number) => void;
+function QuestionPad({ s, who, whoClass, chosen, locked, countdown, onPick }: {
+  s: PublicState; who: string; whoClass: string; chosen: number | null; locked: boolean; countdown: React.ReactNode; onPick: (i: number) => void;
 }) {
   return (
-    <div className="min-h-[100dvh] flex flex-col pt-14 px-4 pb-4">
-      <div className="flex items-center justify-between mb-3">
-        <span className="font-bold text-gray-300">Contesta: <b className="text-orange-400 text-lg">{who}</b></span>
-        <span className={`font-black text-3xl ${s.countdown <= 5 ? 'text-red-500 animate-pulse' : 'text-orange-400'} flex items-center gap-2`}><FaHourglassHalf className="text-2xl" /> {s.countdown}s</span>
-      </div>
-      <div className="bg-[#191a24] rounded-2xl p-4 mb-4 border border-white/10">
-        <p className="text-xl font-black leading-snug">{s.question?.text}</p>
+    <div className="min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
+      <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm text-muted font-semibold">Contesta <b className={`font-display text-base ${whoClass}`}>{who}</b></p>
+          <p className="font-display font-semibold text-xl leading-snug mt-1">{s.question?.text}</p>
+        </div>
+        {countdown}
       </div>
       <div className="grid grid-cols-1 gap-3 flex-1">
-        {s.question?.options.map((opt, i) => (
-          <button
-            key={i}
-            onClick={() => onPick(i)}
-            disabled={locked}
-            className={`${OPTION_STYLES[i].cls} rounded-2xl flex items-center gap-4 px-5 py-4 text-left transition-all ${chosen !== null && chosen !== i ? 'opacity-30 scale-95' : ''}`}
-          >
-            {(() => { const Icon = OPTION_STYLES[i].Icon; return <Icon className={`text-3xl shrink-0 ${OPTION_STYLES[i].text}`} />; })()}
-            <span className={`text-xl font-black ${OPTION_STYLES[i].text}`}>{opt}</span>
-          </button>
-        ))}
+        {s.question?.options.map((opt, i) => {
+          const { bg, Icon } = OPTION_STYLES[i];
+          return (
+            <button
+              key={i}
+              onClick={() => onPick(i)}
+              disabled={locked}
+              className={`tile ${bg} flex items-center gap-4 px-4 py-4 text-left text-white transition-all active:scale-[0.98] ${chosen !== null && chosen !== i ? 'opacity-30 scale-95' : ''} ${chosen === i ? 'ring-4 ring-white' : ''}`}
+            >
+              <span className="w-11 h-11 rounded-full bg-white text-bg flex items-center justify-center shrink-0"><Icon /></span>
+              <span className="font-display font-semibold text-xl">{opt}</span>
+            </button>
+          );
+        })}
       </div>
-      {locked && <p className="text-center font-black text-gray-300 mt-3 animate-pulse">Respuesta enviada…</p>}
+      {locked && <p className="text-center font-semibold text-muted animate-pulse">Respuesta enviada…</p>}
     </div>
   );
 }
@@ -421,37 +466,47 @@ function JoinForm({ game, teamId, initial, onSave }: {
     onSave({ name: name.trim() || `Equipo ${teamId}`, members: clean });
   };
 
+  const input = 'w-full bg-surface-high rounded-md px-4 outline-none focus:ring-2 focus:ring-accent placeholder:text-outline';
+
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6">
-      <form onSubmit={submit} className={`w-full max-w-sm bg-[#191a24] p-6 rounded-2xl border-t-8 ${color.border} shadow-2xl`}>
-        <p className="text-xs font-bold text-gray-400 uppercase text-center">{GAMES[game]}</p>
-        <h1 className={`text-3xl font-black uppercase text-center mb-1 ${color.text}`}>Equipo {teamId}</h1>
-        <p className="text-sm text-gray-400 font-bold text-center mb-5">Un solo celular para todo el equipo. Anoten a los integrantes en el orden en que van a jugar.</p>
-
-        <label className="text-xs font-bold text-gray-400 uppercase">Nombre del equipo</label>
-        <input value={name} onChange={e => setName(e.target.value)} maxLength={24}
-          className="w-full bg-[#111219] border-2 border-white/10 focus:border-orange-500 rounded-xl px-4 py-3 text-xl font-black mb-4 outline-none" />
-
-        <label className="text-xs font-bold text-gray-400 uppercase">Integrantes</label>
-        <div className="space-y-2 mb-3">
-          {members.map((m, i) => (
-            <div key={i} className="flex gap-2 items-center">
-              <span className={`w-8 h-8 shrink-0 rounded-full ${color.bg} flex items-center justify-center font-black`}>{i + 1}</span>
-              <input value={m} placeholder={`Jugador ${i + 1}`} maxLength={15}
-                onChange={e => setMembers(ms => ms.map((x, j) => (j === i ? e.target.value : x)))}
-                className="flex-1 min-w-0 bg-[#111219] border-2 border-white/10 focus:border-orange-500 rounded-xl px-3 py-2 text-lg font-bold outline-none" />
-              {members.length > 1 && (
-                <button type="button" onClick={() => setMembers(ms => ms.filter((_, j) => j !== i))} className="text-red-400 font-black text-2xl px-2">×</button>
-              )}
-            </div>
-          ))}
+    <div className="min-h-[100dvh] flex flex-col items-center justify-center p-4">
+      <form onSubmit={submit} className="w-full max-w-sm flex flex-col gap-4">
+        <div className={`tile ${color.bg} p-6 text-white`}>
+          <p className="text-sm font-semibold opacity-90">{GAMES[game]}</p>
+          <h1 className="font-display font-bold text-4xl">Equipo {teamId}</h1>
+          <p className="text-sm font-semibold opacity-90 mt-2">Un solo celular para todo el equipo. Anoten a los integrantes en el orden en que van a jugar.</p>
         </div>
-        {members.length < 8 && (
-          <button type="button" onClick={() => setMembers(ms => [...ms, ''])} className="w-full bg-white/5 border border-dashed border-white/20 py-2 rounded-xl font-bold text-gray-300 mb-5">
-            + Agregar integrante
-          </button>
-        )}
-        <button type="submit" className="btn-3d-green w-full py-4 text-2xl uppercase tracking-widest">Listo</button>
+
+        <div className="bg-surface rounded-xl p-5 flex flex-col gap-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-muted">Nombre del equipo</span>
+            <input value={name} onChange={e => setName(e.target.value)} maxLength={24} className={`${input} py-3 text-xl font-display font-semibold`} />
+          </label>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-semibold text-muted">Integrantes</span>
+            {members.map((m, i) => (
+              <div key={i} className="flex gap-2 items-center">
+                <span className={`w-9 h-9 shrink-0 rounded-md ${color.bg} flex items-center justify-center font-display font-bold text-white`}>{i + 1}</span>
+                <input value={m} placeholder={`Jugador ${i + 1}`} maxLength={15}
+                  onChange={e => setMembers(ms => ms.map((x, j) => (j === i ? e.target.value : x)))}
+                  className={`${input} flex-1 min-w-0 py-2 text-lg font-semibold`} />
+                {members.length > 1 && (
+                  <button type="button" aria-label="Quitar" onClick={() => setMembers(ms => ms.filter((_, j) => j !== i))}
+                    className="w-9 h-9 rounded-md text-bad hover:bg-bad/15 flex items-center justify-center"><FaTimes /></button>
+                )}
+              </div>
+            ))}
+            {members.length < 8 && (
+              <button type="button" onClick={() => setMembers(ms => [...ms, ''])}
+                className="w-full border border-dashed border-outline/60 py-2 rounded-md font-semibold text-muted hover:text-on-surface flex items-center justify-center gap-2">
+                <FaPlus className="text-xs" /> Agregar integrante
+              </button>
+            )}
+          </div>
+        </div>
+
+        <button type="submit" className="btn btn-primary w-full text-xl !py-4">Listo</button>
       </form>
     </div>
   );
