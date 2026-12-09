@@ -25,7 +25,31 @@ export interface TeamState {
   timeSec: number;       // mímica/dibujo: tiempo acumulado (menos es mejor)
   correct: number;       // aciertos
   cash: number;          // subasta: dinero que les queda para pujar
+  rounds?: RoundStat[];  // marcador de cada ronda (índice = ronda - 1)
 }
+
+/** Lo que hizo un equipo en una ronda. */
+export interface RoundStat {
+  time: number;     // mímica/dibujo: segundos del turno · preguntas: segundos que tardaron en contestar
+  correct: number;  // aciertos
+  points: number;   // preguntas/precio/encuesta: puntos · subasta: ganancia (o pérdida) del almacén
+}
+
+export const emptyRound = (): RoundStat => ({ time: 0, correct: 0, points: 0 });
+
+export const roundStat = (t: TeamState | undefined, round: number): RoundStat =>
+  ({ ...emptyRound(), ...(t?.rounds?.[round - 1] || {}) });
+
+/** Suma `d` al marcador de la ronda `round` del equipo. */
+export const addRound = (t: TeamState, round: number, d: Partial<RoundStat>): TeamState => {
+  const rounds = Array.from({ length: Math.max(round, t.rounds?.length || 0) }, (_, i) => ({ ...emptyRound(), ...(t.rounds?.[i] || {}) }));
+  const r = rounds[round - 1];
+  rounds[round - 1] = { time: r.time + (d.time || 0), correct: r.correct + (d.correct || 0), points: r.points + (d.points || 0) };
+  return { ...t, rounds };
+};
+
+/** Subasta: ganancia total (lo que valía lo que compraron menos lo que pagaron). */
+export const teamProfit = (t: TeamState) => (t.rounds || []).reduce((a, r) => a + (r?.points || 0), 0);
 
 export interface QuestionView {
   text: string;
@@ -214,7 +238,10 @@ export const teamWorth = (t: TeamState) => (t.cash || 0) + t.score;
 
 /** Marcador de un equipo como texto. */
 export const scoreLabel = (game: GameKind, t: TeamState) =>
-  game === 'subasta' ? formatMoney(teamWorth(t)) : isScored(game) ? `${t.score} pts` : formatTime(t.timeSec);
+  game === 'subasta' ? signedMoney(teamProfit(t)) : isScored(game) ? `${t.score} pts` : formatTime(t.timeSec);
+
+/** Dinero con signo: +$1,200 / -$300. */
+export const signedMoney = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatMoney(Math.abs(n))}`;
 
 export const formatMoney = (n: number) =>
   `$${n.toLocaleString('es-MX', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -222,16 +249,29 @@ export const formatMoney = (n: number) =>
 export const formatTime = (sec: number) =>
   `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, '0')}`;
 
-/** Ranking: preguntas/precio por puntos (desc), mímica/dibujo por tiempo (asc). */
-export const rankTeams = (s: PublicState): TeamState[] => {
-  const teams = s.teams.slice(0, s.numTeams);
-  if (s.game === 'subasta') return [...teams].sort((a, b) => teamWorth(b) - teamWorth(a));
-  if (isScored(s.game)) return [...teams].sort((a, b) => b.score - a.score);
-  // Mímica/dibujo: los equipos que aún no juegan van al final (su tiempo todavía es 0:00)
+/**
+ * Comparador del ranking (negativo = `a` va antes):
+ *  - subasta: más ganancia (lo que les sobró + lo que vale lo que compraron)
+ *  - preguntas: más puntos (los puntos ya premian aciertos y rapidez); empate → menos tiempo
+ *  - precio / encuesta: más puntos
+ *  - mímica/dibujo: menos tiempo; empate → más aciertos. Los que aún no juegan van al final.
+ */
+export const compareTeams = (game: GameKind) => (a: TeamState, b: TeamState): number => {
+  if (game === 'subasta') return teamWorth(b) - teamWorth(a);
+  if (game === 'preguntas') return b.score - a.score || a.timeSec - b.timeSec;
+  if (isScored(game)) return b.score - a.score;
   const played = (t: TeamState) => t.timeSec > 0 || t.correct > 0;
-  return [...teams].sort((a, b) =>
-    Number(played(b)) - Number(played(a)) || a.timeSec - b.timeSec || b.correct - a.correct,
-  );
+  return Number(played(b)) - Number(played(a)) || a.timeSec - b.timeSec || b.correct - a.correct;
+};
+
+export const rankTeams = (s: PublicState): TeamState[] =>
+  [...s.teams.slice(0, s.numTeams)].sort(compareTeams(s.game));
+
+/** Equipos en primer lugar (más de uno = empate). */
+export const winnersOf = (s: PublicState): TeamState[] => {
+  const ranked = rankTeams(s);
+  const cmp = compareTeams(s.game);
+  return ranked.filter(t => cmp(t, ranked[0]) === 0);
 };
 
 /** Puntos de Atínale al precio: 1000 si queda a 5% o menos, baja mientras más lejos. */

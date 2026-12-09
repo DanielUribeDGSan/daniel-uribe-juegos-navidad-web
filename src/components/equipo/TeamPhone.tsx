@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, scoreLabel } from '../../lib/teamgame';
+import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
 import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
 import EncuestaPad, { MicCheck } from './EncuestaPad';
@@ -430,14 +430,24 @@ export default function TeamPhone() {
     case 'finished': {
       const ranked = rankTeams(s);
       const pos = ranked.findIndex(t => t.id === params.teamId) + 1;
-      const won = s.phase === 'finished' && pos === 1;
+      const winners = winnersOf(s);
+      const top = winners.some(t => t.id === params.teamId);
+      const won = s.phase === 'finished' && top;
+      const tie = winners.length > 1;
+      const mine = roundStat(me, s.round);
+      const roundText = s.game === 'mimica' || s.game === 'dibujo' ? `Tardaron ${formatTime(mine.time)} · ${mine.correct} adivinadas`
+        : s.game === 'preguntas' ? `${mine.correct} correctas · contestaron en ${mine.time} s`
+        : s.game === 'subasta' ? `Ganancia: ${signedMoney(mine.points)}`
+        : `${mine.points} puntos`;
       body = (
         <Screen>
           <Img3D name={won ? 'trophy' : s.phase === 'finished' ? 'popper' : 'star'} float className="w-28 h-28 mb-4" />
           <h2 className={`font-display font-bold text-3xl mb-1 ${won ? 'text-gold' : ''}`}>
-            {s.phase === 'finished' ? (won ? '¡Ganaron!' : '¡Juego terminado!') : `Fin de la ronda ${s.round}`}
+            {s.phase === 'finished' ? (won ? (tie ? '¡Empate en primer lugar!' : '¡Ganaron!') : `¡Ganó ${winners.map(w => w.name).join(' y ')}!`) : `Fin de la ronda ${s.round}`}
           </h2>
-          <p className="text-lg text-muted font-semibold mb-6">Van en el lugar #{pos}</p>
+          <p className="text-lg text-muted font-semibold mb-1">{s.phase === 'finished' ? (top ? (tie ? 'Comparten el primer lugar' : 'Primer lugar') : `Quedaron en el lugar #${pos}`) : `Van en el lugar #${top && tie ? '1 (empatados)' : pos}`}</p>
+          {s.phase === 'round_end' && <p className="text-sm font-semibold text-gold mb-5">Esta ronda: {roundText}</p>}
+          {s.phase === 'finished' && <div className="mb-5" />}
           <div className="w-full max-w-sm flex flex-col gap-2">
             {ranked.map((t, i) => (
               <div key={t.id} className={`flex items-center gap-3 p-3 rounded-lg bg-surface ${t.id === params.teamId ? 'ring-2 ring-accent' : ''}`}>
