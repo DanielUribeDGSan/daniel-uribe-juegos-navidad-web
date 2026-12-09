@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
+import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, isSimultaneous, memberName, rankTeams, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
 import type { ActionType, GameKind, PrizeView, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
-import EncuestaPad, { MicCheck } from './EncuestaPad';
+import EncuestaPad from './EncuestaPad';
 import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus, FaBackspace } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
@@ -14,6 +14,21 @@ const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: '
 interface Registration { name: string; members: string[] }
 
 const regKey = (g: string, s: string, t: number) => `tg_team_${g}_${s}_${t}`;
+/** Último equipo registrado en este celular: se reutiliza en los demás juegos. */
+const LAST_REG = 'tg_team_last';
+
+const loadReg = (g: string, s: string, t: number): Registration | null => {
+  try {
+    const own = JSON.parse(localStorage.getItem(regKey(g, s, t)) || 'null');
+    if (own) return own;
+    const last = JSON.parse(localStorage.getItem(LAST_REG) || 'null') as Registration | null;
+    if (last && Array.isArray(last.members) && last.members.length) {
+      localStorage.setItem(regKey(g, s, t), JSON.stringify(last));
+      return last;
+    }
+  } catch { /* sin almacenamiento */ }
+  return null;
+};
 
 const readParams = () => {
   const p = new URLSearchParams(window.location.search);
@@ -64,10 +79,7 @@ const WordCard = ({ word, tile }: { word: string | null; tile: string }) => (
 
 export default function TeamPhone() {
   const [params] = useState(readParams);
-  const [reg, setReg] = useState<Registration | null>(() => {
-    if (!params) return null;
-    try { return JSON.parse(localStorage.getItem(regKey(params.game, params.sessionId, params.teamId)) || 'null'); } catch { return null; }
-  });
+  const [reg, setReg] = useState<Registration | null>(() => (params ? loadReg(params.game, params.sessionId, params.teamId) : null));
   const [editing, setEditing] = useState(false);
   const [state, setState] = useState<PublicState | null>(null);
   const [lastMsg, setLastMsg] = useState(0);
@@ -149,14 +161,14 @@ export default function TeamPhone() {
     }, 1200);
   }, [params, send]);
 
-  /** La Encuesta: manda la respuesta (audio o texto) a la pantalla principal para que la revise la IA. */
-  const answer = useCallback((p: { data?: string; mime?: string; text?: string }) => {
+  /** La Encuesta: manda la respuesta escrita a la pantalla principal para que la revise la IA. */
+  const answer = useCallback((p: { text: string }) => {
     const s = stateRef.current;
     if (!s || !params) return;
     const seq = s.seq;
     const payload = { teamId: params.teamId, seq, ...p };
     send(EV.AUDIO, payload);
-    // Un reintento si la pantalla no reaccionó (el audio pesa, no se reintenta más)
+    // Un reintento si la pantalla no reaccionó
     setTimeout(() => { if (stateRef.current?.seq === seq) send(EV.AUDIO, payload); }, 2500);
   }, [params, send]);
 
@@ -179,7 +191,10 @@ export default function TeamPhone() {
         teamId={params.teamId}
         initial={reg}
         onSave={r => {
-          localStorage.setItem(regKey(params.game, params.sessionId, params.teamId), JSON.stringify(r));
+          try {
+            localStorage.setItem(regKey(params.game, params.sessionId, params.teamId), JSON.stringify(r));
+            localStorage.setItem(LAST_REG, JSON.stringify(r));
+          } catch { /* sin almacenamiento */ }
           regRef.current = r;
           setReg(r);
           setEditing(false);
@@ -219,10 +234,13 @@ export default function TeamPhone() {
 
   const s = state;
   const me = s.teams.find(t => t.id === params.teamId);
-  const isActive = s.activeTeam === params.teamId;
+  const simul = isSimultaneous(s.game);
+  const isActive = simul || s.activeTeam === params.teamId;
+  const doneHere = !!s.answered?.includes(params.teamId); // todos a la vez: ya contestaron / ya están listos
+  const myResult = simul ? s.results?.[params.teamId] ?? null : s.result;
   const isValidator = s.validatorTeam === params.teamId;
   const activeTeam = s.teams.find(t => t.id === s.activeTeam);
-  const already = sentSeq === s.seq;
+  const already = sentSeq === s.seq || (simul && doneHere);
   const otherTeamName = activeTeam?.name ?? `Equipo ${s.activeTeam}`;
   const cd = (big = false) => <Countdown key={phaseKey} value={s.countdown} big={big} />;
   const Kicker = ({ children }: { children: React.ReactNode }) => (
@@ -254,7 +272,6 @@ export default function TeamPhone() {
             ))}
           </div>
           <p className="text-sm text-muted font-semibold mb-4">Jugarán en este orden y se irán pasando este celular.</p>
-          {params.game === 'encuesta' && <MicCheck />}
           <button onClick={() => setEditing(true)} className="btn btn-ghost">Editar integrantes</button>
         </Screen>
       );
@@ -265,11 +282,11 @@ export default function TeamPhone() {
         <Screen>
           <Img3D name="bell" float className="w-24 h-24 mb-3" />
           <Kicker>Ronda {s.round} de {s.totalRounds}{s.category ? ` · ${s.category}` : ''}</Kicker>
-          <h2 className="font-display font-bold text-4xl text-gold mb-3">¡Les toca!</h2>
+          <h2 className="font-display font-bold text-4xl text-gold mb-3">{simul ? '¡Todos los equipos a la vez!' : '¡Les toca!'}</h2>
           <p className="text-xl font-semibold mb-1">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
           <p className="text-muted font-semibold mb-6">Cada quien juega {s.perPlayer} seguidas y luego pasa el celular.</p>
           {cd(true)}
-          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">¡Listos!</button>
+          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">{already && simul ? 'Esperando a los demás…' : '¡Listos!'}</button>
         </Screen>
       ) : (
         <Screen>
@@ -288,7 +305,7 @@ export default function TeamPhone() {
     case 'turn':
       if (s.game === 'preguntas') {
         body = isActive ? (
-          <QuestionPad s={s} who={memberName(me)} whoClass={color.text} chosen={chosen} locked={already} countdown={cd()}
+          <QuestionPad s={s} who={memberName(me)} whoClass={color.text} chosen={chosen} locked={already} waitingOthers={simul && doneHere} countdown={cd()}
             onPick={i => { setChosen(i); act('answer', { option: i }); }} />
         ) : (
           <Screen>
@@ -300,7 +317,7 @@ export default function TeamPhone() {
         );
       } else if (s.game === 'precio') {
         body = isActive ? (
-          <PricePad key={s.seq} s={s} who={memberName(me)} whoClass={color.text} locked={already} countdown={cd()}
+          <PricePad key={s.seq} s={s} who={memberName(me)} whoClass={color.text} locked={already} waitingOthers={simul && doneHere} countdown={cd()}
             onSend={g => act('guess', { guess: g })} />
         ) : (
           <Screen>
@@ -363,7 +380,7 @@ export default function TeamPhone() {
       break;
 
     case 'feedback': {
-      const r = s.result;
+      const r = myResult;
       if (s.game === 'precio') {
         body = (
           <Screen>
@@ -371,7 +388,7 @@ export default function TeamPhone() {
             <p className="text-muted font-semibold">{s.price?.name} · {s.price?.unit}</p>
             <p className="text-sm text-muted font-semibold mt-4">Precio aproximado</p>
             <p className="font-mono font-bold text-5xl text-gold mb-4">{r?.actual != null ? formatMoney(r.actual) : '—'}</p>
-            <p className="text-lg font-semibold">{isActive ? 'Dijeron' : `${otherTeamName} dijo`}: <b className="font-mono">{r?.guess != null ? formatMoney(r.guess) : 'nada'}</b></p>
+            <p className="text-lg font-semibold">Dijeron: <b className="font-mono">{r?.guess != null ? formatMoney(r.guess) : 'nada'}</b></p>
             <p className={`font-display font-bold text-3xl mt-3 ${r?.correct ? 'text-ok' : r && r.points > 0 ? 'text-gold' : 'text-bad'}`}>+{r?.points ?? 0} pts</p>
           </Screen>
         );
@@ -385,9 +402,10 @@ export default function TeamPhone() {
           <h2 className={`font-display font-bold text-4xl mb-2 ${r?.correct ? 'text-ok' : 'text-bad'}`}>
             {r?.correct ? '¡Correcto!' : r?.kind === 'timeout' ? '¡Se acabó el tiempo!' : 'Incorrecto'}
           </h2>
-          {r?.correct && <p className="font-mono font-bold text-2xl">+{r.points} pts</p>}
+          {r?.correct && !simul && <p className="font-mono font-bold text-2xl">+{r.points} pts</p>}
           {!r?.correct && r?.reveal && <p className="text-lg font-semibold text-muted">La respuesta era: <b className="text-on-surface">{r.reveal}</b></p>}
           {!isActive && <p className="text-muted font-semibold mt-4">({otherTeamName})</p>}
+          {simul && <p className="text-muted font-semibold mt-4">Llevan {roundStat(me, s.round).correct} correctas en esta ronda</p>}
         </Screen>
       );
       break;
@@ -396,10 +414,10 @@ export default function TeamPhone() {
     case 'switch':
       body = isActive ? (
         <Screen>
-          {s.result && (
-            <span className={`px-4 py-1.5 rounded-full font-display font-semibold text-lg mb-5 ${s.result.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
-              {s.game === 'precio' ? `+${s.result.points} pts` : s.result.correct ? '¡Correcto!' : s.result.kind === 'pass' ? 'Pasaron' : s.result.kind === 'timeout' ? '¡Tiempo!' : 'Incorrecto'}
-              {s.result.penalty > 0 && ` +${s.result.penalty}s`}
+          {myResult && (
+            <span className={`px-4 py-1.5 rounded-full font-display font-semibold text-lg mb-5 ${myResult.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
+              {s.game === 'precio' ? `+${myResult.points} pts` : myResult.correct ? '¡Correcto!' : myResult.kind === 'pass' ? 'Pasaron' : myResult.kind === 'timeout' ? '¡Tiempo!' : 'Incorrecto'}
+              {myResult.penalty > 0 && ` +${myResult.penalty}s`}
             </span>
           )}
           <div className={`tile ${color.bg} w-full max-w-sm p-5 text-white flex items-center gap-4 mb-6`}>
@@ -414,7 +432,7 @@ export default function TeamPhone() {
           </div>
           <p className="font-display font-bold text-4xl mb-6">{memberName(me)}</p>
           {cd(true)}
-          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">Ya lo tengo</button>
+          <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">{already && simul ? 'Esperando a los demás…' : 'Ya lo tengo'}</button>
         </Screen>
       ) : (
         <Screen>
@@ -437,7 +455,8 @@ export default function TeamPhone() {
       const mine = roundStat(me, s.round);
       const roundText = s.game === 'mimica' || s.game === 'dibujo' ? `Tardaron ${formatTime(mine.time)} · ${mine.correct} adivinadas`
         : s.game === 'preguntas' ? `${mine.correct} correctas · contestaron en ${mine.time} s`
-        : s.game === 'subasta' ? `Ganancia: ${signedMoney(mine.points)}`
+        : s.game === 'subasta' ? (mine.correct ? `Ganancia: ${signedMoney(mine.points)}` : 'No compraron almacén')
+        : s.game === 'encuesta' ? `${mine.correct} tableros ganados · ${mine.points} puntos`
         : `${mine.points} puntos`;
       body = (
         <Screen>
@@ -474,7 +493,7 @@ export default function TeamPhone() {
       )}
       {body}
       {s.prize && s.prize.winners.includes(params.teamId) && (
-        <PrizeSheet key={`${s.game}-${s.prize.round}`} prize={s.prize} teamId={params.teamId} word={s.game === 'subasta' ? 'este almacén' : 'esta ronda'} onDraw={() => act('draw')} />
+        <PrizeSheet key={`${s.game}-${s.prize.round}`} prize={s.prize} teamId={params.teamId} word="esta ronda" onDraw={() => act('draw')} />
       )}
     </>
   );
@@ -523,8 +542,8 @@ const OPTION_STYLES = [
   { bg: 'bg-cat-amber', Icon: BsSquareFill },
 ];
 
-function QuestionPad({ s, who, whoClass, chosen, locked, countdown, onPick }: {
-  s: PublicState; who: string; whoClass: string; chosen: number | null; locked: boolean; countdown: React.ReactNode; onPick: (i: number) => void;
+function QuestionPad({ s, who, whoClass, chosen, locked, waitingOthers, countdown, onPick }: {
+  s: PublicState; who: string; whoClass: string; chosen: number | null; locked: boolean; waitingOthers: boolean; countdown: React.ReactNode; onPick: (i: number) => void;
 }) {
   return (
     <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
@@ -551,7 +570,7 @@ function QuestionPad({ s, who, whoClass, chosen, locked, countdown, onPick }: {
           );
         })}
       </div>
-      {locked && <p className="text-center font-semibold text-muted animate-pulse">Respuesta enviada…</p>}
+      {locked && <p className="text-center font-semibold text-muted animate-pulse">{waitingOthers ? 'Respuesta enviada · esperando a los demás equipos…' : 'Respuesta enviada…'}</p>}
     </div>
   );
 }
@@ -573,6 +592,7 @@ function AuctionPad({ s, teamId, locked, countdown, onBid }: {
   const options = a.highTeam ? RAISES.map(r => a.highBid + r) : FIRST_BIDS.map(b => Math.max(b, a.openingBid));
   const minNext = a.highTeam ? a.highBid + 100 : a.openingBid;
   const r = s.result;
+  const bought = roundStat(me, s.round).correct > 0; // ya compraron un almacén en esta ronda
 
   if (s.phase === 'feedback') {
     const won = a.highTeam === teamId;
@@ -615,7 +635,7 @@ function AuctionPad({ s, teamId, locked, countdown, onBid }: {
     <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
       <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
         <div className="flex-1 min-w-0 text-left">
-          <p className="text-sm text-muted font-semibold">Almacén {s.round} de {s.totalRounds}</p>
+          <p className="text-sm text-muted font-semibold">Ronda {s.round} de {s.totalRounds} · Almacén {s.itemInTurn} de {s.itemsPerTurn}</p>
           <p className="font-display font-semibold text-xl leading-snug">{a.unit}</p>
           <p className="text-xs text-muted font-semibold">{a.hint}</p>
         </div>
@@ -628,11 +648,17 @@ function AuctionPad({ s, teamId, locked, countdown, onBid }: {
         <p className="text-sm text-accent-soft font-semibold mt-1">+ {a.hidden} cajas cerradas</p>
       </div>
 
-      {s.phase === 'prep' ? (
+      {bought && s.phase !== 'prep' ? (
+        <div className="bg-surface rounded-xl p-5 text-center">
+          <p className="font-display font-bold text-xl">Ya compraron un almacén en esta ronda</p>
+          <p className="text-muted font-semibold mt-1">Solo se puede comprar uno por ronda. Esperen al siguiente.</p>
+          <p className="font-semibold mt-3">Su dinero: <span className="font-mono font-bold text-gold">{formatMoney(cash)}</span></p>
+        </div>
+      ) : s.phase === 'prep' ? (
         <div className={`tile ${color.bg} p-5 text-white text-center`}>
           <p className="font-display font-bold text-2xl">¡Se abre el almacén!</p>
           <p className="font-semibold opacity-90">La subasta empieza en unos segundos.</p>
-          <p className="text-sm font-semibold opacity-90 mt-2">Tienen {formatMoney(cash)}</p>
+          <p className="text-sm font-semibold opacity-90 mt-2">Tienen {formatMoney(cash)}{bought ? ' · ya compraron en esta ronda' : ''}</p>
         </div>
       ) : (
         <>
@@ -667,8 +693,8 @@ function AuctionPad({ s, teamId, locked, countdown, onBid }: {
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
-function PricePad({ s, who, whoClass, locked, countdown, onSend }: {
-  s: PublicState; who: string; whoClass: string; locked: boolean; countdown: React.ReactNode; onSend: (g: number) => void;
+function PricePad({ s, who, whoClass, locked, waitingOthers, countdown, onSend }: {
+  s: PublicState; who: string; whoClass: string; locked: boolean; waitingOthers: boolean; countdown: React.ReactNode; onSend: (g: number) => void;
 }) {
   const [digits, setDigits] = useState('');
   const press = (k: string) => {
@@ -707,7 +733,7 @@ function PricePad({ s, who, whoClass, locked, countdown, onSend }: {
         ))}
       </div>
       <button onClick={() => onSend(value)} disabled={locked || !digits || !(value > 0)} className="btn btn-ok w-full text-2xl !py-4">
-        {locked ? 'Enviado…' : 'Enviar precio'}
+        {waitingOthers ? 'Enviado · esperando a los demás…' : locked ? 'Enviado…' : 'Enviar precio'}
       </button>
     </div>
   );

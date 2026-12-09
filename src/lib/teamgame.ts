@@ -23,7 +23,7 @@ export interface TeamState {
   nextMember: number;    // índice del integrante en turno (rota)
   score: number;         // preguntas/precio: puntos
   timeSec: number;       // mímica/dibujo: tiempo acumulado (menos es mejor)
-  correct: number;       // aciertos
+  correct: number;       // aciertos (encuesta: tableros ganados · subasta: almacenes comprados)
   cash: number;          // subasta: dinero que les queda para pujar
   rounds?: RoundStat[];  // marcador de cada ronda (índice = ronda - 1)
 }
@@ -48,6 +48,9 @@ export interface RoundStat {
 
 export const emptyRound = (): RoundStat => ({ time: 0, correct: 0, points: 0 });
 
+/** Redondea a décimas de segundo (preguntas y precio miden el tiempo con décimas). */
+export const tenths = (n: number) => Math.round(n * 10) / 10;
+
 export const roundStat = (t: TeamState | undefined, round: number): RoundStat =>
   ({ ...emptyRound(), ...(t?.rounds?.[round - 1] || {}) });
 
@@ -55,7 +58,7 @@ export const roundStat = (t: TeamState | undefined, round: number): RoundStat =>
 export const addRound = (t: TeamState, round: number, d: Partial<RoundStat>): TeamState => {
   const rounds = Array.from({ length: Math.max(round, t.rounds?.length || 0) }, (_, i) => ({ ...emptyRound(), ...(t.rounds?.[i] || {}) }));
   const r = rounds[round - 1];
-  rounds[round - 1] = { time: r.time + (d.time || 0), correct: r.correct + (d.correct || 0), points: r.points + (d.points || 0) };
+  rounds[round - 1] = { time: tenths(r.time + (d.time || 0)), correct: r.correct + (d.correct || 0), points: r.points + (d.points || 0) };
   return { ...t, rounds };
 };
 
@@ -97,14 +100,12 @@ export interface AuctionView {
 
 /**
  * Etapas de un tablero:
- *  buzz    → los dos equipos ven el botón; el primero que lo toca contesta
- *  faceoff → mano a mano: contesta quien ganó el botón y, si no fue la #1, el otro equipo
- *  decide  → el equipo que ganó el mano a mano decide si juega o le pasa el tablero al otro
- *  play    → el equipo con el control contesta, un integrante a la vez (3 tachas y pierde el control)
+ *  buzz    → los dos equipos ven el botón; el primero que lo toca se queda con el tablero
+ *  play    → ese equipo escribe respuestas (un integrante a la vez); con 3 tachas pierde el control
  *  steal   → el otro equipo tiene UNA oportunidad de robarse los puntos
  *  reveal  → se reparten los puntos y se destapan las respuestas que faltaron
  */
-export type FeudStage = 'buzz' | 'faceoff' | 'decide' | 'play' | 'steal' | 'reveal';
+export type FeudStage = 'buzz' | 'play' | 'steal' | 'reveal';
 
 export interface FeudAnswerView {
   text: string | null;    // null = sigue tapada
@@ -118,7 +119,7 @@ export interface FeudLast {
   key: number;            // cambia en cada respuesta (para sonidos/animaciones)
   team: number;
   speaker: string;
-  heard: string;          // lo que entendió la IA
+  heard: string;          // lo que escribieron
   idx: number;            // respuesta del tablero (-1 = no está)
   verdict: FeudVerdict;
   reason: string;
@@ -137,8 +138,7 @@ export interface FeudView {
   control: number;        // equipo con el control del tablero (0 = nadie todavía)
   turnTeam: number;       // equipo cuyo celular puede contestar ahora (0 = nadie)
   speaker: string;        // quién contesta
-  reps: Record<number, string>; // mano a mano: quién pasa al frente por cada equipo
-  faceoff: { team: number; idx: number }[]; // respuestas del mano a mano
+  reps: Record<number, string>; // botón: quién pasa al frente por cada equipo
   buzzTeam: number;       // quién ganó el botón
   judging: boolean;       // la IA está revisando la respuesta
   last: FeudLast | null;
@@ -146,8 +146,8 @@ export interface FeudView {
   won: number;            // puntos que se llevó (ya multiplicados)
 }
 
-/** Respuesta de La Encuesta: audio grabado en el celular (base64) que la IA convierte en texto, o texto escrito. */
-export interface AudioPayload { teamId: number; seq: number; mime?: string; data?: string; text?: string }
+/** Respuesta de La Encuesta: texto que escribe el equipo en su celular. */
+export interface AudioPayload { teamId: number; seq: number; text?: string }
 
 export type ResultKind = 'answer' | 'timeout' | 'correct' | 'pass' | 'skip' | 'guess';
 
@@ -191,7 +191,12 @@ export interface PublicState {
   category: string | null; // categoría de la ronda actual
   feud?: FeudView | null;  // la encuesta: tablero en juego
   prize?: PrizeView | null; // premio de la ronda que acaba de terminar
+  answered?: number[];      // preguntas/precio (todos a la vez): equipos que ya contestaron / ya están listos
+  results?: Record<number, ResultView> | null; // preguntas/precio (todos a la vez): resultado de cada equipo
 }
+
+/** Preguntas y Atínale al precio: todos los equipos juegan la misma pregunta al mismo tiempo. */
+export const isSimultaneous = (g: GameKind) => g === 'preguntas' || g === 'precio';
 
 export const EV = {
   STATE: 'state',
@@ -252,6 +257,7 @@ export const teamWorth = (t: TeamState) => (t.cash || 0) + t.score;
 export const scoreLabel = (game: GameKind, t: TeamState) =>
   game === 'subasta' ? signedMoney(teamProfit(t))
     : game === 'preguntas' ? `${t.correct} ✓`
+    : game === 'encuesta' ? `${t.correct} 🏆 · ${t.score} pts`
     : isScored(game) ? `${t.score} pts`
     : `${t.correct} ✓ · ${formatTime(t.timeSec)}`;
 
@@ -269,13 +275,14 @@ export const formatTime = (sec: number) =>
  *  - subasta: más dinero (lo que les sobró + lo que vale lo que compraron)
  *  - preguntas: más correctas; empate → menos tiempo en contestar
  *  - precio: más puntos (más cerca del precio); empate → menos tiempo en contestar
- *  - encuesta: más puntos
+ *  - encuesta: más tableros ganados; empate → más puntos
  *  - mímica/dibujo: más adivinadas; empate → menos tiempo. Los que aún no juegan van al final.
  */
 export const compareTeams = (game: GameKind) => (a: TeamState, b: TeamState): number => {
   if (game === 'subasta') return teamWorth(b) - teamWorth(a);
   if (game === 'preguntas') return b.correct - a.correct || a.timeSec - b.timeSec;
   if (game === 'precio') return b.score - a.score || a.timeSec - b.timeSec;
+  if (game === 'encuesta') return b.correct - a.correct || b.score - a.score;
   if (isScored(game)) return b.score - a.score;
   const played = (t: TeamState) => t.timeSec > 0 || t.correct > 0;
   return Number(played(b)) - Number(played(a)) || b.correct - a.correct || a.timeSec - b.timeSec;
