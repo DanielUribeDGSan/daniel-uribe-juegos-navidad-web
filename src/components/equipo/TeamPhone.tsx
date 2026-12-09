@@ -5,6 +5,7 @@ import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, isSimultaneous, 
 import type { ActionType, GameKind, PrizeView, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
 import EncuestaPad from './EncuestaPad';
+import { say, usePhoneNarrator } from './phoneAudio';
 import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus, FaBackspace } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
@@ -16,15 +17,17 @@ interface Registration { name: string; members: string[] }
 const regKey = (g: string, s: string, t: number) => `tg_team_${g}_${s}_${t}`;
 /** Último equipo registrado en este celular: se reutiliza en los demás juegos. */
 const LAST_REG = 'tg_team_last';
+const LAST_REG_TTL = 12 * 60 * 60 * 1000;
 
 const loadReg = (g: string, s: string, t: number): Registration | null => {
   try {
     const own = JSON.parse(localStorage.getItem(regKey(g, s, t)) || 'null');
     if (own) return own;
-    const last = JSON.parse(localStorage.getItem(LAST_REG) || 'null') as Registration | null;
-    if (last && Array.isArray(last.members) && last.members.length) {
-      localStorage.setItem(regKey(g, s, t), JSON.stringify(last));
-      return last;
+    const last = JSON.parse(localStorage.getItem(LAST_REG) || 'null') as (Registration & { at?: number }) | null;
+    const fresh = last?.at && Date.now() - last.at < LAST_REG_TTL; // solo la misma noche
+    if (last && fresh && Array.isArray(last.members) && last.members.length) {
+      localStorage.setItem(regKey(g, s, t), JSON.stringify({ name: last.name, members: last.members }));
+      return { name: last.name, members: last.members };
     }
   } catch { /* sin almacenamiento */ }
   return null;
@@ -172,6 +175,8 @@ export default function TeamPhone() {
     setTimeout(() => { if (stateRef.current?.seq === seq) send(EV.AUDIO, payload); }, 2500);
   }, [params, send]);
 
+  usePhoneNarrator(state, params?.teamId ?? 0);
+
   if (!params) {
     return (
       <Screen>
@@ -193,8 +198,9 @@ export default function TeamPhone() {
         onSave={r => {
           try {
             localStorage.setItem(regKey(params.game, params.sessionId, params.teamId), JSON.stringify(r));
-            localStorage.setItem(LAST_REG, JSON.stringify(r));
+            localStorage.setItem(LAST_REG, JSON.stringify({ ...r, at: Date.now() }));
           } catch { /* sin almacenamiento */ }
+          say('listos');
           regRef.current = r;
           setReg(r);
           setEditing(false);
