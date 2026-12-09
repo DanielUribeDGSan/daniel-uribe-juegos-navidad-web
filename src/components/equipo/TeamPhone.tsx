@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
-import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
+import type { ActionType, GameKind, PrizeView, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
 import EncuestaPad, { MicCheck } from './EncuestaPad';
 import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus, FaBackspace } from 'react-icons/fa';
@@ -473,7 +473,43 @@ export default function TeamPhone() {
         </div>
       )}
       {body}
+      {s.prize && s.prize.winners.includes(params.teamId) && (
+        <PrizeSheet key={`${s.game}-${s.prize.round}`} prize={s.prize} teamId={params.teamId} word={s.game === 'subasta' ? 'este almacén' : 'esta ronda'} onDraw={() => act('draw')} />
+      )}
     </>
+  );
+}
+
+/* ---------- Premio: el equipo que ganó la ronda sortea un paquete ---------- */
+
+function PrizeSheet({ prize, teamId, word, onDraw }: { prize: PrizeView; teamId: number; word: string; onDraw: () => void }) {
+  const [tapped, setTapped] = useState(false);
+  const n = prize.draws[teamId];
+  useEffect(() => { if (n > 0) navigator.vibrate?.([120, 60, 120, 60, 300]); }, [n]);
+  useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(false), 8000); return () => clearTimeout(t); }, [tapped]);
+  if (n === 0 || (n === undefined && prize.left === 0)) return null;
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-30 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="pop-in max-w-sm mx-auto rounded-xl bg-surface ring-2 ring-gold shadow-2xl shadow-black/50 p-5 flex flex-col items-center gap-3 text-center">
+        {n > 0 ? (
+          <>
+            <p className="text-sm font-semibold text-muted">¡Les tocó el paquete!</p>
+            <p className="font-display font-bold text-gold leading-none text-8xl">#{n}</p>
+            <p className="font-display font-semibold text-lg">Vayan por el paquete {n} a la mesa</p>
+          </>
+        ) : (
+          <>
+            <Img3D name="gift" float className="w-16 h-16" />
+            <p className="font-display font-bold text-2xl">¡Ganaron {word}!</p>
+            <p className="text-sm text-muted font-semibold">Toquen el botón y la suerte les dará un número de los {prize.left} paquetes que quedan en la mesa.</p>
+            <button disabled={tapped} onClick={() => { setTapped(true); onDraw(); }}
+              className="btn btn-primary w-full text-xl !py-4 disabled:opacity-60">
+              {tapped ? 'Sorteando…' : '🎁 ¡Sortear premio!'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

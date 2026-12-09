@@ -28,6 +28,17 @@ export interface TeamState {
   rounds?: RoundStat[];  // marcador de cada ronda (índice = ronda - 1)
 }
 
+/**
+ * Premio de la ronda: el equipo que la ganó sortea un paquete (número al azar)
+ * y va por él a la mesa. `draws[teamId]` = número que le tocó (0 = sin premio).
+ */
+export interface PrizeView {
+  round: number;
+  winners: number[];
+  draws: Record<number, number>;
+  left: number; // paquetes que quedan en la mesa
+}
+
 /** Lo que hizo un equipo en una ronda. */
 export interface RoundStat {
   time: number;     // mímica/dibujo: segundos del turno · preguntas: segundos que tardaron en contestar
@@ -179,6 +190,7 @@ export interface PublicState {
   result: ResultView | null;
   category: string | null; // categoría de la ronda actual
   feud?: FeudView | null;  // la encuesta: tablero en juego
+  prize?: PrizeView | null; // premio de la ronda que acaba de terminar
 }
 
 export const EV = {
@@ -195,7 +207,7 @@ export const EV = {
 export interface HelloPayload { teamId: number }
 export interface JoinPayload { teamId: number; name: string; members: string[] }
 
-export type ActionType = 'answer' | 'correct' | 'pass' | 'ready' | 'guess' | 'bid' | 'buzz' | 'play' | 'cede';
+export type ActionType = 'answer' | 'correct' | 'pass' | 'ready' | 'guess' | 'bid' | 'buzz' | 'play' | 'cede' | 'draw';
 export interface ActionPayload {
   teamId: number;
   type: ActionType;
