@@ -250,7 +250,10 @@ export const teamWorth = (t: TeamState) => (t.cash || 0) + t.score;
 
 /** Marcador de un equipo como texto. */
 export const scoreLabel = (game: GameKind, t: TeamState) =>
-  game === 'subasta' ? signedMoney(teamProfit(t)) : isScored(game) ? `${t.score} pts` : formatTime(t.timeSec);
+  game === 'subasta' ? signedMoney(teamProfit(t))
+    : game === 'preguntas' ? `${t.correct} ✓`
+    : isScored(game) ? `${t.score} pts`
+    : `${t.correct} ✓ · ${formatTime(t.timeSec)}`;
 
 /** Dinero con signo: +$1,200 / -$300. */
 export const signedMoney = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatMoney(Math.abs(n))}`;
@@ -263,17 +266,19 @@ export const formatTime = (sec: number) =>
 
 /**
  * Comparador del ranking (negativo = `a` va antes):
- *  - subasta: más ganancia (lo que les sobró + lo que vale lo que compraron)
- *  - preguntas: más puntos (los puntos ya premian aciertos y rapidez); empate → menos tiempo
- *  - precio / encuesta: más puntos
- *  - mímica/dibujo: menos tiempo; empate → más aciertos. Los que aún no juegan van al final.
+ *  - subasta: más dinero (lo que les sobró + lo que vale lo que compraron)
+ *  - preguntas: más correctas; empate → menos tiempo en contestar
+ *  - precio: más puntos (más cerca del precio); empate → menos tiempo en contestar
+ *  - encuesta: más puntos
+ *  - mímica/dibujo: más adivinadas; empate → menos tiempo. Los que aún no juegan van al final.
  */
 export const compareTeams = (game: GameKind) => (a: TeamState, b: TeamState): number => {
   if (game === 'subasta') return teamWorth(b) - teamWorth(a);
-  if (game === 'preguntas') return b.score - a.score || a.timeSec - b.timeSec;
+  if (game === 'preguntas') return b.correct - a.correct || a.timeSec - b.timeSec;
+  if (game === 'precio') return b.score - a.score || a.timeSec - b.timeSec;
   if (isScored(game)) return b.score - a.score;
   const played = (t: TeamState) => t.timeSec > 0 || t.correct > 0;
-  return Number(played(b)) - Number(played(a)) || a.timeSec - b.timeSec || b.correct - a.correct;
+  return Number(played(b)) - Number(played(a)) || b.correct - a.correct || a.timeSec - b.timeSec;
 };
 
 export const rankTeams = (s: PublicState): TeamState[] =>

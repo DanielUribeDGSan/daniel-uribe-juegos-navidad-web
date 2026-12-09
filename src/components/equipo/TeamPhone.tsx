@@ -322,7 +322,7 @@ export default function TeamPhone() {
               <span className={`font-mono font-bold text-3xl tabular-nums ${s.countdown <= 10 ? 'animate-pulse' : ''}`}>{s.countdown}s</span>
             </div>
             <DrawPad item={s.itemCounter} send={send} />
-            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full">Pasar (+30s)</button>
+            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full">Pasar (+20s)</button>
           </div>
         ) : (
           <Screen>
@@ -330,7 +330,7 @@ export default function TeamPhone() {
             <WordCard word={s.word} tile={tile} />
             <p className="text-sm text-muted font-semibold mb-4">Sin hablar. Tu equipo adivina y el otro equipo valida.</p>
             {cd()}
-            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full max-w-sm text-lg !py-4 mt-6">Pasar (+30s)</button>
+            <button onClick={() => act('pass')} disabled={already} className="btn btn-ghost w-full max-w-sm text-lg !py-4 mt-6">Pasar (+20s)</button>
           </Screen>
         );
       } else if (isValidator) {
