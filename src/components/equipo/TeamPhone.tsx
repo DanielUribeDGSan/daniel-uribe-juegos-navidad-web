@@ -4,11 +4,12 @@ import { supabase } from '../../lib/supabase';
 import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, memberName, rankTeams, scoreLabel } from '../../lib/teamgame';
 import type { ActionType, GameKind, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
+import EncuestaPad, { MicCheck } from './EncuestaPad';
 import { FaCheck, FaCheckCircle, FaTimesCircle, FaSyncAlt, FaUserSecret, FaWifi, FaTimes, FaPlus, FaBackspace } from 'react-icons/fa';
 import { BsTriangleFill, BsDiamondFill, BsCircleFill, BsSquareFill } from 'react-icons/bs';
 
-const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo', precio: 'Atínale al precio', subasta: 'Subasta de almacenes' };
-const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: 'bg-cat-purple', dibujo: 'bg-cat-blue', precio: 'bg-cat-amber', subasta: 'bg-cat-cocoa' };
+const GAMES: Record<GameKind, string> = { preguntas: 'Preguntas', mimica: 'Mímica', dibujo: 'Dibujo', precio: 'Atínale al precio', subasta: 'Subasta de almacenes', encuesta: 'La Encuesta' };
+const GAME_TILE: Record<GameKind, string> = { preguntas: 'bg-cat-red', mimica: 'bg-cat-purple', dibujo: 'bg-cat-blue', precio: 'bg-cat-amber', subasta: 'bg-cat-cocoa', encuesta: 'bg-cat-red' };
 
 interface Registration { name: string; members: string[] }
 
@@ -148,6 +149,17 @@ export default function TeamPhone() {
     }, 1200);
   }, [params, send]);
 
+  /** La Encuesta: manda la respuesta (audio o texto) a la pantalla principal para que la revise la IA. */
+  const answer = useCallback((p: { data?: string; mime?: string; text?: string }) => {
+    const s = stateRef.current;
+    if (!s || !params) return;
+    const seq = s.seq;
+    const payload = { teamId: params.teamId, seq, ...p };
+    send(EV.AUDIO, payload);
+    // Un reintento si la pantalla no reaccionó (el audio pesa, no se reintenta más)
+    setTimeout(() => { if (stateRef.current?.seq === seq) send(EV.AUDIO, payload); }, 2500);
+  }, [params, send]);
+
   if (!params) {
     return (
       <Screen>
@@ -219,7 +231,9 @@ export default function TeamPhone() {
 
   let body: React.ReactNode = null;
 
-  if (s.game === 'subasta' && s.auction && (s.phase === 'prep' || s.phase === 'turn' || s.phase === 'feedback')) {
+  if (s.game === 'encuesta' && s.feud && (s.phase === 'prep' || s.phase === 'turn' || s.phase === 'switch' || s.phase === 'feedback')) {
+    body = <EncuestaPad s={s} teamId={params.teamId} locked={already} countdown={cd()} onAct={type => act(type)} onAnswer={answer} />;
+  } else if (s.game === 'subasta' && s.auction && (s.phase === 'prep' || s.phase === 'turn' || s.phase === 'feedback')) {
     body = <AuctionPad s={s} teamId={params.teamId} locked={already} countdown={cd()} onBid={amount => act('bid', { amount })} />;
   } else switch (s.phase) {
     case 'lobby':
@@ -240,6 +254,7 @@ export default function TeamPhone() {
             ))}
           </div>
           <p className="text-sm text-muted font-semibold mb-4">Jugarán en este orden y se irán pasando este celular.</p>
+          {params.game === 'encuesta' && <MicCheck />}
           <button onClick={() => setEditing(true)} className="btn btn-ghost">Editar integrantes</button>
         </Screen>
       );

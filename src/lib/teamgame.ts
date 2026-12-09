@@ -3,7 +3,7 @@
 //   daniel-uribe-juegos-navidad-app/src/teamgame/protocol.ts
 // Si cambias algo allá, cópialo aquí también.
 
-export type GameKind = 'preguntas' | 'mimica' | 'dibujo' | 'precio' | 'subasta';
+export type GameKind = 'preguntas' | 'mimica' | 'dibujo' | 'precio' | 'subasta' | 'encuesta';
 
 export type Phase =
   | 'lobby'      // esperando que los equipos escaneen su QR
@@ -58,6 +58,62 @@ export interface AuctionView {
   bids: { team: number; amount: number }[]; // últimas pujas, la más reciente primero
 }
 
+/* ---------- La Encuesta (tablero de respuestas) ---------- */
+
+/**
+ * Etapas de un tablero:
+ *  buzz    → los dos equipos ven el botón; el primero que lo toca contesta
+ *  faceoff → mano a mano: contesta quien ganó el botón y, si no fue la #1, el otro equipo
+ *  decide  → el equipo que ganó el mano a mano decide si juega o le pasa el tablero al otro
+ *  play    → el equipo con el control contesta, un integrante a la vez (3 tachas y pierde el control)
+ *  steal   → el otro equipo tiene UNA oportunidad de robarse los puntos
+ *  reveal  → se reparten los puntos y se destapan las respuestas que faltaron
+ */
+export type FeudStage = 'buzz' | 'faceoff' | 'decide' | 'play' | 'steal' | 'reveal';
+
+export interface FeudAnswerView {
+  text: string | null;    // null = sigue tapada
+  points: number | null;  // null = sigue tapada
+  team: number;           // equipo que la descubrió (0 = la destapó el conductor al final)
+}
+
+export type FeudVerdict = 'correct' | 'wrong' | 'repeat' | 'timeout' | 'retry';
+
+export interface FeudLast {
+  key: number;            // cambia en cada respuesta (para sonidos/animaciones)
+  team: number;
+  speaker: string;
+  heard: string;          // lo que entendió la IA
+  idx: number;            // respuesta del tablero (-1 = no está)
+  verdict: FeudVerdict;
+  reason: string;
+}
+
+export interface FeudView {
+  board: number;          // tablero dentro de la ronda (1..boardsPerRound)
+  boardsPerRound: number;
+  multiplier: number;     // puntos sencillos, dobles...
+  question: string;
+  answers: FeudAnswerView[];
+  stage: FeudStage;
+  answerTime: number;     // segundos para contestar
+  pot: number;            // puntos acumulados en el tablero (sin multiplicar)
+  strikes: number;        // tachas del equipo con el control
+  control: number;        // equipo con el control del tablero (0 = nadie todavía)
+  turnTeam: number;       // equipo cuyo celular puede contestar ahora (0 = nadie)
+  speaker: string;        // quién contesta
+  reps: Record<number, string>; // mano a mano: quién pasa al frente por cada equipo
+  faceoff: { team: number; idx: number }[]; // respuestas del mano a mano
+  buzzTeam: number;       // quién ganó el botón
+  judging: boolean;       // la IA está revisando la respuesta
+  last: FeudLast | null;
+  winner: number;         // equipo que se llevó los puntos del tablero
+  won: number;            // puntos que se llevó (ya multiplicados)
+}
+
+/** Respuesta de La Encuesta: audio grabado en el celular (base64) que la IA convierte en texto, o texto escrito. */
+export interface AudioPayload { teamId: number; seq: number; mime?: string; data?: string; text?: string }
+
 export type ResultKind = 'answer' | 'timeout' | 'correct' | 'pass' | 'skip' | 'guess';
 
 export interface ResultView {
@@ -98,6 +154,7 @@ export interface PublicState {
   auction: AuctionView | null;
   result: ResultView | null;
   category: string | null; // categoría de la ronda actual
+  feud?: FeudView | null;  // la encuesta: tablero en juego
 }
 
 export const EV = {
@@ -108,12 +165,13 @@ export const EV = {
   DRAW: 'draw',
   STROKES: 'replace_state',
   CLEAR: 'clear',
+  AUDIO: 'audio',
 } as const;
 
 export interface HelloPayload { teamId: number }
 export interface JoinPayload { teamId: number; name: string; members: string[] }
 
-export type ActionType = 'answer' | 'correct' | 'pass' | 'ready' | 'guess' | 'bid';
+export type ActionType = 'answer' | 'correct' | 'pass' | 'ready' | 'guess' | 'bid' | 'buzz' | 'play' | 'cede';
 export interface ActionPayload {
   teamId: number;
   type: ActionType;
@@ -149,7 +207,7 @@ export const TEAM_COLORS: Record<number, { text: string; bg: string; border: str
 };
 
 /** Juegos que se ganan por puntos o dinero (los demás por tiempo). */
-export const isScored = (g: GameKind) => g === 'preguntas' || g === 'precio' || g === 'subasta';
+export const isScored = (g: GameKind) => g === 'preguntas' || g === 'precio' || g === 'subasta' || g === 'encuesta';
 
 /** Subasta: dinero que les queda + valor de lo que ganaron. */
 export const teamWorth = (t: TeamState) => (t.cash || 0) + t.score;

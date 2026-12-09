@@ -158,3 +158,31 @@
 .bid-flash { animation: bid-flash .6s ease-out; }
 @keyframes bid-flash { from { transform: scale(1.15); color: #F6C453; } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bid-flash { animation: none; } }
+
+/* La Encuesta: botón (buzzer) y botón de hablar */
+.buzzer {
+  width: min(72vw, 300px); aspect-ratio: 1; border-radius: 9999px; border: 0;
+  font-family: var(--font-display); font-weight: 800; font-size: 2.6rem; color: #fff; letter-spacing: .02em;
+  background: radial-gradient(circle at 35% 30%, #FF6B5E 0%, #E0383E 45%, #8E1B22 100%);
+  box-shadow: 0 14px 0 #5E0F14, 0 26px 40px rgba(0, 0, 0, .45), inset 0 6px 14px rgba(255, 255, 255, .35);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  transition: transform .06s, box-shadow .06s;
+  animation: buzzer-pulse 1.4s ease-in-out infinite;
+}
+.buzzer:active:not(:disabled) { transform: translateY(12px); box-shadow: 0 2px 0 #5E0F14, 0 8px 18px rgba(0, 0, 0, .45), inset 0 6px 14px rgba(255, 255, 255, .25); }
+.buzzer:disabled { animation: none; filter: grayscale(.4) brightness(.8); transform: translateY(12px); box-shadow: 0 2px 0 #5E0F14; }
+@keyframes buzzer-pulse { 50% { filter: brightness(1.15); } }
+.ptt {
+  width: min(80vw, 300px); aspect-ratio: 1; border-radius: 9999px; border: 0; color: #fff; padding: 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  box-shadow: 0 0 0 8px rgba(255, 255, 255, .08), 0 18px 36px rgba(0, 0, 0, .4), inset 0 4px 12px rgba(255, 255, 255, .25);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  transition: transform .1s;
+}
+.ptt:disabled { opacity: .45; }
+.ptt.is-recording { transform: scale(1.06); animation: ptt-ring 1s ease-out infinite; }
+@keyframes ptt-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 111, 97, .7), 0 18px 36px rgba(0, 0, 0, .4); }
+  100% { box-shadow: 0 0 0 36px rgba(255, 111, 97, 0), 0 18px 36px rgba(0, 0, 0, .4); }
+}
+@media (prefers-reduced-motion: reduce) { .buzzer, .ptt.is-recording { animation: none; } }
