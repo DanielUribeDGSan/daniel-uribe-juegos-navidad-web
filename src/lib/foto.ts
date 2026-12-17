@@ -21,7 +21,7 @@ export interface FotoSubmission {
 export interface FotoState {
   phase: FotoPhase;
   received: string[];                       // ids de jugadores cuya foto ya llegó
-  places: { id: string; place: number }[];  // 1.º, 2.º y 3.º (solo en results)
+  places: { id: string; place: number }[];  // 1.º, 2.º, 3.º y 4.º (solo en results)
   removed: string[];                        // rutas de fotos que quitó el conductor (hay que tomar otra)
 }
 

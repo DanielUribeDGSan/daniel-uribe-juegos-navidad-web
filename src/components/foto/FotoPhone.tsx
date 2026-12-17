@@ -26,7 +26,7 @@ const Screen = ({ children }: { children: React.ReactNode }) => (
 const Img3D = ({ name, className = '' }: { name: string; className?: string }) => (
   <img src={`/3d/${name}.png`} alt="" aria-hidden="true" draggable={false} className={`img-3d object-contain ${className}`} />
 );
-const PLACE_LABEL = ['', '¡Primer lugar!', '¡Segundo lugar!', '¡Tercer lugar!'];
+const PLACE_LABEL = ['', '¡Primer lugar!', '¡Segundo lugar!', '¡Tercer lugar!', '¡Cuarto lugar!'];
 
 export default function FotoPhone() {
   const sessionId = new URLSearchParams(window.location.search).get('s') || '';

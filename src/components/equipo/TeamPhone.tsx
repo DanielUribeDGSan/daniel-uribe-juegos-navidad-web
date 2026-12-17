@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, isSimultaneous, memberName, rankTeams, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
+import { EV, TEAM_COLORS, channelName, formatMoney, formatTime, isSimultaneous, memberName, nextQuota, progressText, rankTeams, switchesNow, roundStat, scoreLabel, signedMoney, winnersOf } from '../../lib/teamgame';
 import type { ActionType, GameKind, PrizeView, PublicState } from '../../lib/teamgame';
 import DrawPad from './DrawPad';
 import EncuestaPad from './EncuestaPad';
@@ -290,7 +290,7 @@ export default function TeamPhone() {
           <Kicker>Ronda {s.round} de {s.totalRounds}{s.category ? ` · ${s.category}` : ''}</Kicker>
           <h2 className="font-display font-bold text-4xl text-gold mb-3">{simul ? '¡Todos los equipos a la vez!' : '¡Les toca!'}</h2>
           <p className="text-xl font-semibold mb-1">Empieza <span className={`font-display font-bold text-2xl ${color.text}`}>{memberName(me)}</span></p>
-          <p className="text-muted font-semibold mb-6">Cada quien juega {s.perPlayer} seguidas y luego pasa el celular.</p>
+          <p className="text-muted font-semibold mb-6">Le tocan {nextQuota(s, me)} seguidas y luego pasa el celular.</p>
           {cd(true)}
           <button onClick={() => act('ready')} disabled={already} className="btn btn-ok w-full max-w-sm text-2xl !py-4 mt-8">{already && simul ? 'Esperando a los demás…' : '¡Listos!'}</button>
         </Screen>
@@ -323,7 +323,7 @@ export default function TeamPhone() {
         );
       } else if (s.game === 'precio') {
         body = isActive ? (
-          <PricePad key={s.seq} s={s} who={memberName(me)} whoClass={color.text} locked={already} waitingOthers={simul && doneHere} countdown={cd()}
+          <PricePad key={s.seq} s={s} progress={progressText(s, me)} who={memberName(me)} whoClass={color.text} locked={already} waitingOthers={simul && doneHere} countdown={cd()}
             onSend={g => act('guess', { guess: g })} />
         ) : (
           <Screen>
@@ -339,7 +339,7 @@ export default function TeamPhone() {
           <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-3 gap-3">
             <div className={`tile ${tile} flex items-center justify-between gap-3 p-4 text-white`}>
               <div className="text-left min-w-0">
-                <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)} · {s.playerItem + 1} de {s.perPlayer}):</p>
+                <p className="text-xs font-semibold opacity-90">Dibuja ({memberName(me)} · {progressText(s, me)}):</p>
                 <p className="font-display font-bold text-3xl leading-tight break-words">{s.word}</p>
               </div>
               <span className={`font-mono font-bold text-3xl tabular-nums ${s.countdown <= 10 ? 'animate-pulse' : ''}`}>{s.countdown}s</span>
@@ -349,7 +349,7 @@ export default function TeamPhone() {
           </div>
         ) : (
           <Screen>
-            <Kicker>{memberName(me)}, haz la mímica de ({s.playerItem + 1} de {s.perPlayer}):</Kicker>
+            <Kicker>{memberName(me)}, haz la mímica de ({progressText(s, me)}):</Kicker>
             <WordCard word={s.word} tile={tile} />
             <p className="text-sm text-muted font-semibold mb-4">Sin hablar. Tu equipo adivina y el otro equipo valida.</p>
             {cd()}
@@ -418,7 +418,14 @@ export default function TeamPhone() {
     }
 
     case 'switch':
-      body = isActive ? (
+      body = simul && !switchesNow(s, me) ? (
+        <Screen>
+          <Img3D name="sled" float className="w-28 h-28 mb-4" />
+          <h2 className="font-display font-bold text-3xl mb-2">Sigue {memberName(me)}</h2>
+          <p className="text-muted font-semibold mb-6">Los otros equipos están cambiando de jugador. Ustedes no pasan el celular todavía.</p>
+          {cd()}
+        </Screen>
+      ) : isActive ? (
         <Screen>
           {myResult && (
             <span className={`px-4 py-1.5 rounded-full font-display font-semibold text-lg mb-5 ${myResult.correct ? 'bg-ok/15 text-ok' : 'bg-bad/15 text-bad'}`}>
@@ -699,8 +706,8 @@ function AuctionPad({ s, teamId, locked, countdown, onBid }: {
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
-function PricePad({ s, who, whoClass, locked, waitingOthers, countdown, onSend }: {
-  s: PublicState; who: string; whoClass: string; locked: boolean; waitingOthers: boolean; countdown: React.ReactNode; onSend: (g: number) => void;
+function PricePad({ s, progress, who, whoClass, locked, waitingOthers, countdown, onSend }: {
+  s: PublicState; progress: string; who: string; whoClass: string; locked: boolean; waitingOthers: boolean; countdown: React.ReactNode; onSend: (g: number) => void;
 }) {
   const [digits, setDigits] = useState('');
   const press = (k: string) => {
@@ -720,7 +727,7 @@ function PricePad({ s, who, whoClass, locked, waitingOthers, countdown, onSend }
     <div className="relative z-10 min-h-[100dvh] flex flex-col pt-20 px-3 pb-4 gap-3">
       <div className="bg-surface rounded-xl p-4 flex items-center gap-4">
         <div className="flex-1 min-w-0 text-left">
-          <p className="text-sm text-muted font-semibold">Adivina <b className={`font-display text-base ${whoClass}`}>{who}</b> · {s.playerItem + 1} de {s.perPlayer}</p>
+          <p className="text-sm text-muted font-semibold">Adivina <b className={`font-display text-base ${whoClass}`}>{who}</b> · {progress}</p>
           <p className="font-display font-semibold text-xl leading-snug mt-1">{s.price?.name}</p>
           <p className="text-sm font-semibold text-accent-soft">{s.price?.unit}</p>
         </div>
